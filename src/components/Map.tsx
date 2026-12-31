@@ -104,6 +104,7 @@ const LABEL_SPOTS: LabelSpot[] = [
   { dx: 16, dy: 4, anchor: 'start' },
   { dx: -16, dy: 4, anchor: 'end' },
   { dx: 0, dy: -26, anchor: 'middle' },
+  { dx: 0, dy: -40, anchor: 'middle' },
 ];
 
 /** Gives each label the first side of its dot that nothing else covers. */
@@ -376,7 +377,12 @@ export const Map: React.FC<MapProps> = ({
   const guide = avatarProjPos && toScreen(avatarProjPos);
   const labelSpots = placeLabels(labels, [
     ...labels.map(({ x, y }): Box => [x - 9, y - 9, x + 9, y + 9]),
-    ...(guide ? [[guide.x - 22, guide.y - 9, guide.x + 22, guide.y + 28] as Box] : []), // with the name under it
+    ...(guide
+      ? ([
+          [guide.x - 12, guide.y - 9, guide.x + 12, guide.y + 12],
+          [guide.x - 20, guide.y + 14, guide.x + 20, guide.y + 28], // the name under it
+        ] as Box[])
+      : []),
   ]);
 
   function markerFill(dest: Destination): string {
