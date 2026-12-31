@@ -14,6 +14,7 @@ jobs:
         with: { node-version: 22 }
       - run: |
           npm install --package-lock-only --no-audit --no-fund
+          npm audit fix --package-lock-only > /dev/null || true
           npm audit > shots/audit.txt || true
           cp package-lock.json shots/package-lock.json
           git config user.name shots && git config user.email shots@users.noreply.github.com
@@ -46,7 +47,7 @@ jobs:
             timeout 100 node shots-tools/after.mjs > /tmp/out/after.txt 2>&1; echo "pictures $?" > /tmp/out/result-pictures.txt
             cp -r shots/after /tmp/out/after
           else
-            CI= timeout 200 npx playwright test --project=$P --reporter=line --timeout=20000 > /tmp/out/e2e-$P.txt 2>&1; echo "$P $?" > /tmp/out/result-$P.txt
+            CI= timeout 200 npx playwright test --project=$P --reporter=line > /tmp/out/e2e-$P.txt 2>&1; echo "$P $?" > /tmp/out/result-$P.txt
           fi
           true
       - run: |
