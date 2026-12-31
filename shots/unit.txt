@@ -1,0 +1,251 @@
+
+> travel-agent-atlas@1.0.0 test
+> tsx --test "tests/*.test.ts"
+
+TAP version 13
+# Subtest: calls a tool, reads the result, then answers
+ok 1 - calls a tool, reads the result, then answers
+  ---
+  duration_ms: 9.83363
+  type: 'test'
+  ...
+# Subtest: several tool calls in one turn run at the same time
+ok 2 - several tool calls in one turn run at the same time
+  ---
+  duration_ms: 6.496149
+  type: 'test'
+  ...
+# Subtest: adds up every model call and search
+ok 3 - adds up every model call and search
+  ---
+  duration_ms: 2.302709
+  type: 'test'
+  ...
+# Subtest: a bad tool call becomes an error the model can fix
+ok 4 - a bad tool call becomes an error the model can fix
+  ---
+  duration_ms: 0.960774
+  type: 'test'
+  ...
+# Subtest: asks again when the reply is not the JSON it needs
+ok 5 - asks again when the reply is not the JSON it needs
+  ---
+  duration_ms: 0.459438
+  type: 'test'
+  ...
+# Subtest: stops after the limit when a model never stops asking for tools
+ok 6 - stops after the limit when a model never stops asking for tools
+  ---
+  duration_ms: 0.891334
+  type: 'test'
+  ...
+# Subtest: keeps plain words when a model never manages the format
+ok 7 - keeps plain words when a model never manages the format
+  ---
+  duration_ms: 0.383897
+  type: 'test'
+  ...
+# Subtest: ignores the thinking of a reasoning model
+ok 8 - ignores the thinking of a reasoning model
+  ---
+  duration_ms: 0.352649
+  type: 'test'
+  ...
+# Subtest: a failing search does not sink the request
+ok 9 - a failing search does not sink the request
+  ---
+  duration_ms: 0.944183
+  type: 'test'
+  ...
+# Subtest: tells the model the trip settings and the place on screen
+ok 10 - tells the model the trip settings and the place on screen
+  ---
+  duration_ms: 0.839928
+  type: 'test'
+  ...
+# Subtest: drops made-up places, extra suggestions and prices nobody asked for
+ok 11 - drops made-up places, extra suggestions and prices nobody asked for
+  ---
+  duration_ms: 2.498906
+  type: 'test'
+  ...
+# Subtest: reads an answer wrapped in fences or chatter, and refuses anything else
+ok 12 - reads an answer wrapped in fences or chatter, and refuses anything else
+  ---
+  duration_ms: 0.381913
+  type: 'test'
+  ...
+# Subtest: only sensible trip settings get through
+ok 13 - only sensible trip settings get through
+  ---
+  duration_ms: 0.376303
+  type: 'test'
+  ...
+# Subtest: counts tool calls that cannot be read
+ok 14 - counts tool calls that cannot be read
+  ---
+  duration_ms: 0.597506
+  type: 'test'
+  ...
+# Subtest: prices a call, and charges more for very long Gemini prompts
+ok 15 - prices a call, and charges more for very long Gemini prompts
+  ---
+  duration_ms: 0.592657
+  type: 'test'
+  ...
+# Subtest: formats small amounts so they stay readable
+ok 16 - formats small amounts so they stay readable
+  ---
+  duration_ms: 0.397312
+  type: 'test'
+  ...
+# Subtest: places an origin only when it knows it
+ok 17 - places an origin only when it knows it
+  ---
+  duration_ms: 2.813002
+  type: 'test'
+  ...
+# Subtest: reads the season notes in the destination data
+ok 18 - reads the season notes in the destination data
+  ---
+  duration_ms: 1.264531
+  type: 'test'
+  ...
+# Subtest: splits days and prices a route there and back
+ok 19 - splits days and prices a route there and back
+  ---
+  duration_ms: 0.958519
+  type: 'test'
+  ...
+# Subtest: the sample run goes through the real loop
+ok 20 - the sample run goes through the real loop
+  ---
+  duration_ms: 60.754898
+  type: 'test'
+  ...
+# Subtest: every opening suggestion leads somewhere
+ok 21 - every opening suggestion leads somewhere
+  ---
+  duration_ms: 8.152161
+  type: 'test'
+  ...
+# Subtest: says so when nothing fits the budget
+ok 22 - says so when nothing fits the budget
+  ---
+  duration_ms: 0.950885
+  type: 'test'
+  ...
+# Subtest: admits what it does not know
+ok 23 - admits what it does not know
+  ---
+  duration_ms: 0.684617
+  type: 'test'
+  ...
+# Subtest: answers about the place on screen without moving the map
+ok 24 - answers about the place on screen without moving the map
+  ---
+  duration_ms: 0.408362
+  type: 'test'
+  ...
+# Subtest: does not send people to the city they start from
+ok 25 - does not send people to the city they start from
+  ---
+  duration_ms: 0.984428
+  type: 'test'
+  ...
+# Subtest: reads money, time, season and origin
+ok 26 - reads money, time, season and origin
+  ---
+  duration_ms: 1.632148
+  type: 'test'
+  ...
+# Subtest: the destination data is sound
+ok 27 - the destination data is sound
+  ---
+  duration_ms: 0.372144
+  type: 'test'
+  ...
+# Subtest: health says which models have a key, and never shows one
+ok 28 - health says which models have a key, and never shows one
+  ---
+  duration_ms: 47.941045
+  type: 'test'
+  ...
+# {"event":"chat","model":"gemini-2.5-pro","modelCalls":1,"promptTokens":1000,"completionTokens":100,"searches":0,"modelUsd":0.00225,"searchUsd":0,"totalUsd":0.00225,"estimated":false}
+# {"event":"chat","model":"deepseek-ai/DeepSeek-V4-Flash","modelCalls":1,"promptTokens":1000,"completionTokens":100,"searches":0,"modelUsd":0.000168,"searchUsd":0,"totalUsd":0.000168,"estimated":false}
+# {"event":"chat","model":"deepseek-ai/DeepSeek-R1-Distill-Llama-70B","modelCalls":1,"promptTokens":1000,"completionTokens":100,"searches":0,"modelUsd":0.000325,"searchUsd":0,"totalUsd":0.000325,"estimated":false}
+# {"event":"chat","model":"Qwen/Qwen3.8-Flash","modelCalls":1,"promptTokens":1000,"completionTokens":100,"searches":0,"modelUsd":0.000207,"searchUsd":0,"totalUsd":0.000207,"estimated":false}
+# Subtest: every model goes out through the same OpenAI-style call
+ok 29 - every model goes out through the same OpenAI-style call
+  ---
+  duration_ms: 33.397009
+  type: 'test'
+  ...
+# {"event":"chat","model":"gemini-2.5-pro","modelCalls":2,"promptTokens":2000,"completionTokens":200,"searches":3,"modelUsd":0.0045,"searchUsd":0.021,"totalUsd":0.025500000000000002,"estimated":false}
+# Subtest: runs the tools against Exa and adds what Exa charged
+ok 30 - runs the tools against Exa and adds what Exa charged
+  ---
+  duration_ms: 5.924051
+  type: 'test'
+  ...
+# {"event":"chat","model":"gemini-2.5-pro","modelCalls":1,"promptTokens":1000,"completionTokens":900,"searches":0,"modelUsd":0.01025,"searchUsd":0,"totalUsd":0.01025,"estimated":false}
+# Subtest: counts thinking tokens that only show in the total
+ok 31 - counts thinking tokens that only show in the total
+  ---
+  duration_ms: 3.199764
+  type: 'test'
+  ...
+# gemini-2.5-pro returned 401
+# gemini-2.5-pro returned 404
+# gemini-2.5-pro returned 429
+# gemini-2.5-pro returned 500
+# Subtest: explains provider errors without passing on what the provider said
+ok 32 - explains provider errors without passing on what the provider said
+  ---
+  duration_ms: 14.066936
+  type: 'test'
+  ...
+# Subtest: says which key is missing
+ok 33 - says which key is missing
+  ---
+  duration_ms: 2.717574
+  type: 'test'
+  ...
+# Subtest: turns away bad requests before they cost anything
+ok 34 - turns away bad requests before they cost anything
+  ---
+  duration_ms: 11.01644
+  type: 'test'
+  ...
+# {"event":"chat","model":"gemini-2.5-pro","modelCalls":1,"promptTokens":1000,"completionTokens":100,"searches":0,"modelUsd":0.00225,"searchUsd":0,"totalUsd":0.00225,"estimated":false}
+# Subtest: ignores roles and settings a caller should not send
+ok 35 - ignores roles and settings a caller should not send
+  ---
+  duration_ms: 3.204915
+  type: 'test'
+  ...
+# {"event":"chat","model":"gemini-2.5-pro","modelCalls":1,"promptTokens":1000,"completionTokens":100,"searches":0,"modelUsd":0.00225,"searchUsd":0,"totalUsd":0.00225,"estimated":false}
+# {"event":"chat","model":"gemini-2.5-pro","modelCalls":1,"promptTokens":1000,"completionTokens":100,"searches":0,"modelUsd":0.00225,"searchUsd":0,"totalUsd":0.00225,"estimated":false}
+# {"event":"chat","model":"gemini-2.5-pro","modelCalls":1,"promptTokens":1000,"completionTokens":100,"searches":0,"modelUsd":0.00225,"searchUsd":0,"totalUsd":0.00225,"estimated":false}
+# {"event":"chat","model":"gemini-2.5-pro","modelCalls":1,"promptTokens":1000,"completionTokens":100,"searches":0,"modelUsd":0.00225,"searchUsd":0,"totalUsd":0.00225,"estimated":false}
+# {"event":"chat","model":"gemini-2.5-pro","modelCalls":1,"promptTokens":1000,"completionTokens":100,"searches":0,"modelUsd":0.00225,"searchUsd":0,"totalUsd":0.00225,"estimated":false}
+# {"event":"chat","model":"gemini-2.5-pro","modelCalls":1,"promptTokens":1000,"completionTokens":100,"searches":0,"modelUsd":0.00225,"searchUsd":0,"totalUsd":0.00225,"estimated":false}
+# {"event":"chat","model":"gemini-2.5-pro","modelCalls":1,"promptTokens":1000,"completionTokens":100,"searches":0,"modelUsd":0.00225,"searchUsd":0,"totalUsd":0.00225,"estimated":false}
+# {"event":"chat","model":"gemini-2.5-pro","modelCalls":1,"promptTokens":1000,"completionTokens":100,"searches":0,"modelUsd":0.00225,"searchUsd":0,"totalUsd":0.00225,"estimated":false}
+# {"event":"chat","model":"gemini-2.5-pro","modelCalls":1,"promptTokens":1000,"completionTokens":100,"searches":0,"modelUsd":0.00225,"searchUsd":0,"totalUsd":0.00225,"estimated":false}
+# {"event":"chat","model":"gemini-2.5-pro","modelCalls":1,"promptTokens":1000,"completionTokens":100,"searches":0,"modelUsd":0.00225,"searchUsd":0,"totalUsd":0.00225,"estimated":false}
+# Subtest: limits how often one visitor can ask
+ok 36 - limits how often one visitor can ask
+  ---
+  duration_ms: 26.603003
+  type: 'test'
+  ...
+1..36
+# tests 36
+# suites 0
+# pass 36
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1033.279181
