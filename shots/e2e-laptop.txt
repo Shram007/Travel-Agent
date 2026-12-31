@@ -10,7 +10,7 @@ Running 7 tests using 2 workers
 [1/7] [laptop] › e2e/atlas.spec.ts:63:1 › a reply shows its steps, and the cost log prices it on every model
 [2/7] [laptop] › e2e/atlas.spec.ts:34:1 › a visitor goes from a question to a priced itinerary
 [3/7] [laptop] › e2e/atlas.spec.ts:88:1 › live mode explains itself when no server is there
-[WebServer] 8:03:12 AM [vite] http proxy error: /api/health
+[WebServer] 8:05:28 AM [vite] http proxy error: /api/health
 [WebServer] AggregateError [ECONNREFUSED]: 
 [WebServer]     at internalConnectMultiple (node:net:1135:18)
 [WebServer]     at afterConnectMultiple (node:net:1716:7)
@@ -19,4 +19,4 @@ Running 7 tests using 2 workers
 [5/7] [laptop] › e2e/atlas.spec.ts:126:1 › the guide on the map answers about where it stands
 [6/7] [laptop] › e2e/atlas.spec.ts:139:1 › trip settings change the plan, and an unknown city is called out
 [7/7] [laptop] › e2e/atlas.spec.ts:156:1 › nothing runs off the side of the screen
-  7 passed (24.9s)
+  7 passed (25.7s)
