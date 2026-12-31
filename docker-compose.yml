@@ -1,36 +1,11 @@
-# docker-compose.yml — Run the full Wandr stack locally
-# Usage: docker-compose up --build
-#
-# Requires a .env file in the project root with:
-#   GEMINI_API_KEY=...
-#   EXA_API_KEY=...
-#   GMI_CLOUD_API_KEY=...   (optional — enables GMI Cloud LLM models)
-
+# docker compose up --build, then open http://localhost:8080
+# Keys are optional. Without a .env file the app runs on sample data.
 services:
-  backend:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
+  atlas:
+    build: .
     ports:
       - "8080:8080"
     env_file:
-      - .env
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-
-  frontend:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      args:
-        GEMINI_API_KEY: ${GEMINI_API_KEY}
-        EXA_API_KEY: ${EXA_API_KEY}
-    ports:
-      - "80:80"
-    depends_on:
-      - backend
+      - path: .env
+        required: false
     restart: unless-stopped
