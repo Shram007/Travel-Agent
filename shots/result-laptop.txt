@@ -1,1 +1,1 @@
-laptop 1
+laptop 0
