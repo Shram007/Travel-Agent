@@ -23,6 +23,7 @@ const DEFAULT_PARAMS: TripParams = { origin: 'New York', budget: 3000, duration:
 
 const app = express();
 app.disable('x-powered-by');
+app.set('query parser', false); // no route reads a query string
 app.set('trust proxy', 1); // one proxy in front, so limits apply per visitor
 app.use(express.json({ limit: '64kb' }));
 
