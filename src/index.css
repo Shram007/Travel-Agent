@@ -57,10 +57,6 @@
    Applied to the global overlay div in App.tsx.
    Uses SVG noise for a subtle paper/film-grain texture without an external URL.
 */
-.archival-grain {
-  position: relative;
-}
-
 .archival-grain::after {
   content: "";
   position: absolute;
@@ -69,8 +65,6 @@
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
   opacity: 0.045;
   pointer-events: none;
-  z-index: 1;
-  mix-blend-mode: multiply;
 }
 
 /* ── Range input styling ──────────────────────────────────────────────────── */
@@ -152,4 +146,10 @@ input[type="range"]::-moz-range-thumb {
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+/* ── Keyboard focus ───────────────────────────────────────────────────────── */
+:focus-visible {
+  outline: 2px solid var(--color-emerald);
+  outline-offset: 2px;
 }

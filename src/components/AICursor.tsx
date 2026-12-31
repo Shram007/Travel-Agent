@@ -5,7 +5,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
-import { SkipForward } from 'lucide-react';
+import { SkipForward, X } from 'lucide-react';
 
 // ─── Typewriter hook ─────────────────────────────────────────────────────────
 function useTypewriter(text: string, speed = 22): string {
@@ -230,6 +230,7 @@ interface NarrationBubbleProps {
   totalStops: number;
   destinationName: string;
   onSkip: () => void;
+  onStop: () => void;
 }
 
 export const NarrationBubble: React.FC<NarrationBubbleProps> = ({
@@ -244,6 +245,7 @@ export const NarrationBubble: React.FC<NarrationBubbleProps> = ({
   totalStops,
   destinationName,
   onSkip,
+  onStop,
 }) => {
   const displayed = useTypewriter(isVisible ? narration : '', 20);
 
@@ -313,7 +315,15 @@ export const NarrationBubble: React.FC<NarrationBubbleProps> = ({
                   className="flex items-center gap-1 p-1 text-ink/70 hover:text-ink/70 transition-colors"
                   title="Skip to next"
                 >
-                  <SkipForward size={12} />
+                  <SkipForward size={16} />
+                </button>
+                <button
+                  onClick={onStop}
+                  aria-label="Stop tour"
+                  title="Stop tour"
+                  className="text-ink/70 hover:text-ink transition-colors p-1"
+                >
+                  <X size={16} />
                 </button>
               </div>
             </div>

@@ -45,7 +45,7 @@ const MODES: Array<{ value: AppMode; label: string; icon: React.ReactNode; desc:
     value: 'flight',
     label: 'Flight',
     icon: <Plane size={14} />,
-    desc: 'Visualise flight paths',
+    desc: 'See flight paths from home',
   },
 ];
 
@@ -306,7 +306,7 @@ export const TravelControls: React.FC<TravelControlsProps> = ({
             {/* Footer decoration */}
             <div className="px-6 py-4 border-t border-ink/[0.06]">
               <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink/70 text-center">
-                Atlas · The Modern Traveler's Companion
+                The Modern Traveler's Companion
               </p>
             </div>
           </motion.div>

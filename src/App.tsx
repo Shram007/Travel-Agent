@@ -5,7 +5,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence, MotionConfig } from 'motion/react';
-import { SlidersHorizontal, List, Receipt, X } from 'lucide-react';
+import { SlidersHorizontal, List, Receipt } from 'lucide-react';
 
 import { Map } from './components/Map';
 import type { AICursorState } from './components/Map';
@@ -26,12 +26,13 @@ type SidePanel = 'controls' | 'itinerary' | 'costs' | null;
 
 const CHAT_WIDTH = 440; // the chat column and its margins on a wide screen
 const DETAIL_WIDTH = 384;
+const PANEL_WIDTH = 320;
 
 const DEFAULT_PARAMS: TripParams = {
   origin: 'New York',
   budget: 3000,
   duration: 10,
-  season: 'summer',
+  season: 'year-round',
 };
 
 const byId = (id: string) => destinations.find((d) => d.id === id);
@@ -260,6 +261,8 @@ export default function App() {
   }, [isAvatarChatOpen, detailDestination]);
 
   const chatInset = isWide && isChatOpen ? CHAT_WIDTH : 0;
+  const isRightPanelOpen = sidePanel === 'itinerary' || sidePanel === 'costs';
+  const rightInset = !isWide ? 0 : detailDestination ? DETAIL_WIDTH : isRightPanelOpen ? PANEL_WIDTH : 0;
 
   return (
     <MotionConfig reducedMotion="user">
@@ -272,7 +275,7 @@ export default function App() {
           suggestedPrices={suggestedPrices}
           openDestination={detailDestination}
           insetLeft={chatInset}
-          insetRight={isWide ? DETAIL_WIDTH : 0}
+          insetRight={rightInset}
           insetBottom={isWide ? 0 : 72}
           avatarDestination={avatarDestination}
           isAvatarChatOpen={isAvatarChatOpen}
@@ -282,6 +285,7 @@ export default function App() {
           originCoords={originCoords(tripParams.origin)}
           aiCursor={aiCursor}
           onSkipTourStop={handleSkipTourStop}
+          onStopTour={stopTour}
           onAvatarChatToggle={() => setIsAvatarChatOpen((o) => !o)}
           onSelectDestination={handleSelectDestination}
           settings={settings}
@@ -289,7 +293,7 @@ export default function App() {
         />
 
         {/* Global archival grain */}
-        <div className="fixed inset-0 pointer-events-none z-[200] archival-grain opacity-35" />
+        <div className="fixed inset-0 pointer-events-none z-10 archival-grain opacity-35" />
 
         {/* ── Title card ──────────────────────────────────────────────────── */}
         <header className="fixed top-3 left-1/2 -translate-x-1/2 lg:translate-x-0 lg:top-6 lg:left-6 z-20 w-max">
@@ -358,18 +362,11 @@ export default function App() {
         </div>
 
         {/* ── Action buttons ──────────────────────────────────────────────── */}
-        <div className="fixed left-4 bottom-32 lg:left-auto lg:right-6 lg:bottom-44 z-20 flex flex-col gap-2 items-stretch">
-          {aiCursor && (
-            <button
-              onClick={stopTour}
-              title="Stop tour"
-              aria-label="Stop tour"
-              className="h-10 min-w-10 lg:px-3 rounded-xl flex items-center justify-center lg:justify-start gap-2 shadow-lg border bg-red-50 text-red-700 border-red-200 hover:bg-red-100 transition-all"
-            >
-              <X size={15} />
-              <span className="hidden lg:inline font-mono text-[11px]">Stop tour</span>
-            </button>
-          )}
+        <div
+          className={`fixed left-4 bottom-32 lg:left-auto lg:right-6 lg:bottom-44 z-20 flex-col gap-2 items-stretch ${
+            aiCursor ? 'hidden lg:flex' : 'flex' // the tour card needs the room on a phone
+          }`}
+        >
           <ActionButton
             icon={<SlidersHorizontal size={15} />}
             label="Trip settings"
@@ -401,7 +398,7 @@ export default function App() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 10 }}
               className="fixed inset-x-0 bottom-[72px] lg:bottom-6 z-[25] px-3 pointer-events-none"
-              style={isWide ? { left: chatInset, right: 180 } : undefined}
+              style={isWide ? { left: chatInset, right: rightInset || 180 } : undefined}
             >
               <div
                 role="group"

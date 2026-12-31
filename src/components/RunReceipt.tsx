@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { formatUsd } from '../../shared/cost';
 import { findModel } from '../../shared/models';
@@ -46,8 +46,13 @@ export const StepList: React.FC<{ steps: AgentStep[]; showTiming?: boolean }> = 
 export const RunReceipt: React.FC<{ run: AgentRun; compact?: boolean }> = ({ run, compact }) => {
   const [isOpen, setIsOpen] = useState(false);
   const detailsId = useId();
+  const detailsRef = useRef<HTMLDivElement>(null);
   const { cost } = run;
   const tokens = (cost.promptTokens + cost.completionTokens).toLocaleString('en-US');
+
+  useEffect(() => {
+    if (isOpen) detailsRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [isOpen]);
 
   return (
     <div className="mt-2 border-t border-ink/10 pt-1.5" data-testid="receipt">
@@ -66,7 +71,7 @@ export const RunReceipt: React.FC<{ run: AgentRun; compact?: boolean }> = ({ run
         <ChevronDown size={13} className={`flex-shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
       </button>
       {isOpen && (
-        <div id={detailsId} className="pt-2 space-y-2">
+        <div id={detailsId} ref={detailsRef} className="pt-2 space-y-2">
           <StepList steps={run.steps} showTiming={!cost.estimated} />
           <p className="text-[12px] font-sans text-ink/70 leading-snug">
             {plural(cost.modelCalls, 'model call')}, {cost.estimated ? 'about ' : ''}

@@ -42,6 +42,7 @@ interface MapProps {
   tripParams: TripParams;
   aiCursor: AICursorState | null;
   onSkipTourStop: () => void;
+  onStopTour: () => void;
   onAvatarChatToggle: () => void;
   onSelectDestination: (dest: Destination) => void;
   settings: AtlasSettings;
@@ -91,6 +92,35 @@ const REGION_LABELS: Array<{ label: string; lon: number; lat: number }> = [
   { label: 'OCEANIA', lon: 145, lat: -30 },
 ];
 
+/** Countries, borders and grid. Kept apart so that zooming never redraws them. */
+const Land = React.memo(function Land({ world, pathGen }: { world: any; pathGen: d3.GeoPath }) {
+  if (!world) return null;
+  const countries = (topojson.feature(world, world.objects.countries) as any).features as any[];
+  return (
+    <g>
+      {countries.map((feature, i) => (
+        <path key={feature.id ?? `country-${i}`} d={pathGen(feature) ?? ''} fill="#E8D5A8" />
+      ))}
+      <path
+        d={pathGen(topojson.mesh(world, world.objects.countries)) ?? ''}
+        fill="none"
+        stroke="#2C2C2C"
+        strokeWidth={0.5}
+        strokeOpacity={0.55}
+        vectorEffect="non-scaling-stroke"
+      />
+      <path
+        d={pathGen(d3.geoGraticule()()) ?? ''}
+        fill="none"
+        stroke="#8B7455"
+        strokeWidth={0.25}
+        strokeOpacity={0.18}
+        vectorEffect="non-scaling-stroke"
+      />
+    </g>
+  );
+});
+
 export const Map: React.FC<MapProps> = ({
   destinations,
   selectedIds,
@@ -108,6 +138,7 @@ export const Map: React.FC<MapProps> = ({
   tripParams,
   aiCursor,
   onSkipTourStop,
+  onStopTour,
   onAvatarChatToggle,
   onSelectDestination,
   settings,
@@ -153,19 +184,7 @@ export const Map: React.FC<MapProps> = ({
 
   const pathGen = useMemo(() => d3.geoPath().projection(projection), [projection]);
 
-  const countries = useMemo(() => {
-    if (!worldData) return [];
-    return (topojson.feature(worldData, (worldData as any).objects.countries) as any).features as any[];
-  }, [worldData]);
-
-  const borders = useMemo(() => {
-    if (!worldData) return '';
-    return pathGen(topojson.mesh(worldData, (worldData as any).objects.countries)) ?? '';
-  }, [worldData, pathGen]);
-
   const sphere = useMemo(() => pathGen({ type: 'Sphere' } as any) ?? '', [pathGen]);
-
-  const graticule = useMemo(() => pathGen(d3.geoGraticule()()) ?? '', [pathGen]);
 
   useEffect(() => {
     if (!svgRef.current || !gRef.current) return;
@@ -232,31 +251,57 @@ export const Map: React.FC<MapProps> = ({
     }));
   }, [mode, selectedDestinations, projection, originCoords]);
 
-  /** Moves the camera so a place sits in the middle of the uncovered part of the map. */
-  const flyTo = useCallback(
-    (dest: Destination, scale: number, duration: number) => {
-      const pt = projection([dest.longitude, dest.latitude]);
-      if (!pt || !svgRef.current || !zoomRef.current) return;
-      const cx = insetLeft + (dims.w - insetLeft - insetRight) / 2;
-      const target = d3.zoomIdentity.translate(cx - pt[0] * scale, dims.h * 0.4 - pt[1] * scale).scale(scale);
+  /** Moves the camera so these places fill the uncovered part of the map. */
+  const frame = useCallback(
+    (places: [number, number][], maxScale: number) => {
+      const points = places.map((p) => projection(p)).filter((p): p is [number, number] => p !== null);
+      if (points.length === 0 || !svgRef.current || !zoomRef.current) return;
+
+      const isPhone = dims.w < 1024;
+      const top = isPhone ? 150 : 90;
+      const width = dims.w - insetLeft - insetRight;
+      const height = dims.h - top - insetBottom - 90;
+      const [x0, x1] = d3.extent(points, (p) => p[0]) as [number, number];
+      const [y0, y1] = d3.extent(points, (p) => p[1]) as [number, number];
+      const room = isPhone ? 0.6 : 0.65; // the rest is for labels
+      const scale = Math.max(1, Math.min(maxScale, (width * room) / (x1 - x0 || 1), (height * room) / (y1 - y0 || 1)));
+      const target = d3.zoomIdentity
+        .translate(insetLeft + width / 2 - ((x0 + x1) / 2) * scale, top + height * 0.45 - ((y0 + y1) / 2) * scale)
+        .scale(scale);
+
       const svg = d3.select(svgRef.current);
       if (reduceMotion) svg.call(zoomRef.current.transform, target);
-      else svg.transition().duration(duration).ease(d3.easeCubicInOut).call(zoomRef.current.transform, target);
+      else svg.transition().duration(1200).ease(d3.easeCubicInOut).call(zoomRef.current.transform, target);
     },
-    [projection, dims, insetLeft, insetRight, reduceMotion]
+    [projection, dims, insetLeft, insetRight, insetBottom, reduceMotion]
   );
 
+  const lonLat = (d: Destination): [number, number] => [d.longitude, d.latitude];
+  const isTouring = aiCursor !== null;
+
+  // The camera moves only when there is something new to show, so the map
+  // stays where the person drags it. That is why these leave out `frame`.
+  /* eslint-disable react-hooks/exhaustive-deps */
   useEffect(() => {
-    if (openDestination) flyTo(openDestination, 3, 1200);
-  // Only when the place changes, so the map stays where the person drags it.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (openDestination) frame([lonLat(openDestination)], 3);
   }, [openDestination?.id]);
 
-  // A phone shows too little of the world at once, so the camera follows the tour.
   useEffect(() => {
-    if (aiCursor && dims.w < 1024) flyTo(aiCursor.destination, 2.6, 1200);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // A phone shows too little of the world at once, so follow the tour there.
+    if (aiCursor) frame(dims.w < 1024 ? [lonLat(aiCursor.destination)] : destinations.map(lonLat), 2.6);
   }, [aiCursor?.destination.id]);
+
+  useEffect(() => {
+    if (!isTouring && !openDestination && suggestedIds.length > 0) {
+      frame(destinations.filter((d) => suggestedIds.includes(d.id)).map(lonLat), 3);
+    }
+  }, [isTouring, suggestedIds.join()]);
+
+  useEffect(() => {
+    if (mode === 'explore' || selectedDestinations.length === 0) return;
+    frame([...(mode === 'flight' ? [originCoords] : []), ...selectedDestinations.map(lonLat)], 3);
+  }, [mode]);
+  /* eslint-enable react-hooks/exhaustive-deps */
 
   // Safety check for zoom scale k to prevent NaN/Infinity in calculations.
   const k = (typeof zoom.k === 'number' && zoom.k > 0) ? zoom.k : 1;
@@ -281,6 +326,10 @@ export const Map: React.FC<MapProps> = ({
 
   // Narration screen pos (same as avatar during tour)
   const cursorScreenPos = avatarScreenPos;
+
+  // Named places last, so other dots don't cover their labels.
+  const isNamed = (d: Destination) => suggestedIds.includes(d.id) || selectedIds.includes(d.id);
+  const drawOrder = [...destinations.filter((d) => !isNamed(d)), ...destinations.filter(isNamed)];
 
   function markerFill(dest: Destination): string {
     if (selectedIds.includes(dest.id)) return '#C9A84C';
@@ -318,31 +367,11 @@ export const Map: React.FC<MapProps> = ({
         className="cursor-grab active:cursor-grabbing select-none"
         style={{ display: 'block', touchAction: 'none' }}
       >
-        <defs>
-          <filter id="marker-shadow" x="-80%" y="-80%" width="260%" height="260%">
-            <feDropShadow dx="0" dy="1" stdDeviation="2" floodColor="#1A1A1A" floodOpacity="0.3" />
-          </filter>
-        </defs>
-
         {/* Ocean — same parchment as background */}
         <path d={sphere} fill="#F4E4BC" />
 
         <g ref={gRef}>
-          {/* Land */}
-          {countries.map((feature: any, idx: number) => (
-            <path
-              key={feature.id || `country-${idx}`}
-              d={pathGen(feature) ?? ''}
-              fill="#E8D5A8"
-              stroke="none"
-            />
-          ))}
-
-          {/* Borders */}
-          <path d={borders} fill="none" stroke="#2C2C2C" strokeWidth={0.5 / k} strokeOpacity={0.55} />
-
-          {/* Graticule */}
-          <path d={graticule} fill="none" stroke="#8B7455" strokeWidth={0.25 / k} strokeOpacity={0.18} />
+          <Land world={worldData} pathGen={pathGen} />
 
           {/* Region labels */}
           {REGION_LABELS.map((r) => {
@@ -407,7 +436,7 @@ export const Map: React.FC<MapProps> = ({
           )}
 
           {/* Destination markers */}
-          {destinations.map((dest) => {
+          {drawOrder.map((dest) => {
             const pt = project(dest);
             if (!pt) return null;
             const [x, y] = pt;
@@ -478,36 +507,9 @@ export const Map: React.FC<MapProps> = ({
                 <circle
                   r={r}
                   fill={isSuggestedFocus ? '#C9A84C' : markerFill(dest)}
-                  filter="url(#marker-shadow)"
+                  stroke="#F4E4BC"
+                  strokeWidth={1 / k}
                 />
-
-                {/* Suggested fare tag */}
-                {isSuggested && typeof price === 'number' && (
-                  <g transform={`translate(${10 / k}, ${-12 / k})`} style={{ pointerEvents: 'none' }}>
-                    <rect
-                      x={0}
-                      y={0}
-                      width={46 / k}
-                      height={16 / k}
-                      rx={3 / k}
-                      fill="#F5F2ED"
-                      stroke={isSuggestedFocus ? '#C9A84C' : '#2D7A5F'}
-                      strokeWidth={0.8 / k}
-                      opacity={0.96}
-                    />
-                    <text
-                      x={23 / k}
-                      y={11.5 / k}
-                      textAnchor="middle"
-                      fill={isSuggestedFocus ? '#8B6A30' : '#1A1A1A'}
-                      fontSize={10 / k}
-                      fontFamily="'JetBrains Mono', monospace"
-                      fontWeight="700"
-                    >
-                      ${price.toLocaleString('en-US')}
-                    </text>
-                  </g>
-                )}
 
                 {/* Label */}
                 {showLabel && (
@@ -525,6 +527,9 @@ export const Map: React.FC<MapProps> = ({
                     style={{ pointerEvents: 'none', userSelect: 'none' }}
                   >
                     {dest.name}
+                    {isSuggested && typeof price === 'number' && (
+                      <tspan fill="#235F4A"> ${price.toLocaleString('en-US')}</tspan>
+                    )}
                   </text>
                 )}
 
@@ -559,6 +564,7 @@ export const Map: React.FC<MapProps> = ({
           screenW={dims.w}
           screenH={dims.h}
           insetBottom={insetBottom}
+          onStop={onStopTour}
           stopIndex={aiCursor.stopIndex}
           totalStops={aiCursor.totalStops}
           destinationName={aiCursor.destination.name}
@@ -584,7 +590,7 @@ export const Map: React.FC<MapProps> = ({
       )}
 
       {/* Zoom controls */}
-      <div className="absolute bottom-28 right-4 lg:bottom-6 lg:right-6 z-20 flex flex-col gap-1.5">
+      <div className={`absolute bottom-32 right-4 lg:bottom-6 lg:right-6 z-20 flex-col gap-1.5 ${isTouring ? 'hidden lg:flex' : 'flex'}`}>
         {[
           { icon: <Plus size={15} />, fn: handleZoomIn, title: 'Zoom in' },
           { icon: <Minus size={15} />, fn: handleZoomOut, title: 'Zoom out' },
@@ -637,7 +643,7 @@ export const Map: React.FC<MapProps> = ({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             className="absolute top-36 lg:top-6 -translate-x-1/2 z-20 pointer-events-none w-max"
-            style={{ left: insetLeft + (dims.w - insetLeft) / 2 }}
+            style={{ left: insetLeft + (dims.w - insetLeft - insetRight) / 2 }}
           >
             <div className="bg-emerald text-parchment px-5 py-2 rounded-full shadow-lg border border-emerald/20">
               <span className="font-mono text-[11px] uppercase tracking-[0.12em]">

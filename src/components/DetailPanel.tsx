@@ -86,7 +86,7 @@ export const DetailPanel: React.FC<DetailPanelProps> = ({
             </button>
 
             {/* Region tag */}
-            <div className="flex items-center gap-2 mb-3">
+            <div className="flex items-center gap-2 mb-3 pr-10">
               <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink/70">
                 Destination Record
               </span>

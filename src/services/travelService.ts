@@ -26,6 +26,8 @@ export interface ChatMessage {
   timestamp: Date;
   /** How the reply was made and what it cost */
   run?: AgentRun;
+  /** Trip settings this reply changed, in words */
+  updates?: string;
   isError?: boolean;
 }
 

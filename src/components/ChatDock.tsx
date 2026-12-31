@@ -53,13 +53,13 @@ function formatContent(text: string): React.ReactNode {
 const plain = (text: string) => text.replace(/\*\*/g, '');
 
 /** Names the trip settings a reply changed, so the change is not a surprise. */
-function describeUpdates(run: AgentRun): string {
+function describeUpdates(run: AgentRun, before: TripParams): string {
   const { origin, budget, duration, season } = run.answer.updatedParams;
   return [
-    origin && `from ${origin}`,
-    budget && `$${budget.toLocaleString('en-US')}`,
-    duration && `${duration} ${duration === 1 ? 'day' : 'days'}`,
-    season,
+    origin && origin !== before.origin && `from ${origin}`,
+    budget && budget !== before.budget && `$${budget.toLocaleString('en-US')}`,
+    duration && duration !== before.duration && `${duration} ${duration === 1 ? 'day' : 'days'}`,
+    season !== before.season && season,
   ]
     .filter(Boolean)
     .join(', ');
@@ -88,7 +88,7 @@ export const ChatDock: React.FC<ChatDockProps> = ({
 
   useEffect(() => {
     const el = messagesRef.current;
-    if (el) el.scrollTo({ top: el.scrollHeight });
+    if (el && messages.length > 1) el.scrollTo({ top: el.scrollHeight });
   }, [messages, isThinking, steps, isOpen]);
 
   const switchToLive = useCallback(async () => {
@@ -124,7 +124,7 @@ export const ChatDock: React.FC<ChatDockProps> = ({
         );
         setMessages((prev) => [
           ...prev,
-          { role: 'assistant', content: run.answer.assistantResponse, timestamp: new Date(), run },
+          { role: 'assistant', content: run.answer.assistantResponse, timestamp: new Date(), run, updates: describeUpdates(run, tripParams) },
         ]);
         onRun(run);
       } catch (error) {
@@ -166,7 +166,7 @@ export const ChatDock: React.FC<ChatDockProps> = ({
       <section
         aria-label="Chat with Atlas"
         className={`fixed z-40 bottom-0 inset-x-2 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-[600px] lg:left-6 lg:translate-x-0 lg:bottom-6 lg:w-[400px] flex flex-col bg-parchment border border-ink/10 rounded-t-2xl lg:rounded-2xl overflow-hidden ${
-          isOpen ? 'h-[78dvh] lg:h-auto lg:top-[176px]' : ''
+          isOpen ? 'h-[80dvh] lg:h-auto lg:top-[176px]' : ''
         }`}
         style={{ boxShadow: '0 -4px 40px rgba(26,26,26,0.12), 0 -1px 0 rgba(26,26,26,0.06)' }}
       >
@@ -229,7 +229,7 @@ export const ChatDock: React.FC<ChatDockProps> = ({
                     ? 'Looking for a server with API keys...'
                     : server === 'none'
                       ? 'No server with API keys behind this page, so replies stay scripted. The README shows how to run one.'
-                      : 'Replies are scripted and fares are made up. No AI model is called.'}
+                      : 'Scripted replies, made-up fares. No AI model is called.'}
               </p>
             </div>
 
@@ -242,9 +242,7 @@ export const ChatDock: React.FC<ChatDockProps> = ({
               tabIndex={0}
               className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-3"
             >
-              {messages.map((msg, i) => {
-                const updates = msg.run && describeUpdates(msg.run);
-                return (
+              {messages.map((msg, i) => (
                   <motion.div
                     key={i}
                     initial={{ opacity: 0, y: 8 }}
@@ -262,12 +260,11 @@ export const ChatDock: React.FC<ChatDockProps> = ({
                       }`}
                     >
                       {msg.role === 'assistant' ? formatContent(msg.content) : msg.content}
-                      {updates && <p className="mt-1.5 text-[12px] text-ink/70">Trip settings now: {updates}</p>}
+                      {msg.updates && <p className="mt-1.5 text-[12px] text-ink/70">Trip settings now: {msg.updates}</p>}
                       {msg.run && <RunReceipt run={msg.run} />}
                     </div>
                   </motion.div>
-                );
-              })}
+              ))}
 
               {isThinking && (
                 <div className="max-w-[92%] bg-ink/[0.04] border border-ink/[0.06] rounded-2xl rounded-tl-sm px-4 py-3 space-y-2">
@@ -306,6 +303,7 @@ export const ChatDock: React.FC<ChatDockProps> = ({
               <label className="flex items-center gap-2 text-[12px] font-sans text-ink/70">
                 Model
                 <select
+                  aria-label="Model"
                   value={settings.modelId}
                   onChange={(e) => onSettingsChange({ modelId: e.target.value })}
                   disabled={isThinking}

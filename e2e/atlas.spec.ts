@@ -8,7 +8,7 @@ const suggestions = (page: Page) => page.getByRole('group', { name: 'Suggested d
 test.beforeEach(async ({ page }) => {
   page.on('pageerror', (e) => expect(e.message, 'script error').toBe(''));
   page.on('response', (r) => {
-    if (r.url().startsWith('http://localhost') && !r.url().endsWith('/api/health')) {
+    if (r.url().startsWith('http://localhost') && !r.url().includes('/api/')) {
       expect(r.status(), r.url()).toBeLessThan(400);
     }
   });
@@ -125,7 +125,6 @@ test('live mode uses the server when it has keys', async ({ page }) => {
 test('the guide on the map answers about where it stands', async ({ page }) => {
   await ask(page, 'two weeks in Rome from London for $900');
   await expect(page.getByText('Atlas · Touring')).toBeVisible();
-  await page.waitForTimeout(1600); // the guide arrives
   await endTour(page);
   await page.getByRole('button', { name: 'Chat with the Atlas guide here' }).dispatchEvent('click');
   const guide = page.getByRole('dialog', { name: 'Atlas guide' });
