@@ -1,84 +1,9 @@
 # npm audit report
 
-@babel/core  <=7.29.0
-@babel/core: Arbitrary File Read via sourceMappingURL Comment - https://github.com/advisories/GHSA-4x5r-pxfx-6jf8
-fix available via `npm audit fix`
-node_modules/@babel/core
-
-baseline-browser-mapping  >=2.0.0 <2.11.0
-Severity: moderate
-baseline-browser-mapping process termination on invalid input causes denial of service - https://github.com/advisories/GHSA-w5vr-8v7q-w6rv
-fix available via `npm audit fix`
-node_modules/baseline-browser-mapping
-
-body-parser  <=1.20.8
-Severity: high
-body-parser vulnerable to denial of service when invalid limit value silently disables size enforcement - https://github.com/advisories/GHSA-v422-hmwv-36x6
-body-parser vulnerable to Denial of Service via trailing bytes after a compressed request body - https://github.com/advisories/GHSA-27r3-jxmh-p828
-fix available via `npm audit fix`
-node_modules/body-parser
-
-browserslist  <=4.28.6
-Severity: high
-Browserslist: Unbounded memory growth (no cache eviction) via distinct query results, leading to eventual OOM - https://github.com/advisories/GHSA-c83g-rgw3-j3cx
-Browserslist: Uncaught crash / prototype write via untrusted browserslist-stats.json custom stats (normalizeStats) - https://github.com/advisories/GHSA-73wf-gq98-2v4g
-fix available via `npm audit fix`
-node_modules/browserslist
-
 esbuild  0.27.3 - 0.28.0
 esbuild allows arbitrary file read when running the development server on Windows - https://github.com/advisories/GHSA-g7r4-m6w7-qqqr
 fix available via `npm audit fix`
 node_modules/esbuild
-
-ip-address  <=10.7.3
-Severity: high
-ip-address has XSS in Address6 HTML-emitting methods - https://github.com/advisories/GHSA-v2v4-37r5-5v8g
-ip-address: Address4 decodes leading-zero octets as decimal while resolvers decode them as octal, allowing SSRF and trust-boundary bypass - https://github.com/advisories/GHSA-mwp4-54f8-5fhr
-ip-address: Address6.isLinkLocal() recognizes fe80::/64 rather than fe80::/10, allowing SSRF and trust-boundary bypass to on-link hosts - https://github.com/advisories/GHSA-rpw4-54j3-4h4q
-ip-address: isInSubnet() and isHostInSubnet() compare addresses of different families as if they shared an address space, allowing an allowlist check to admit an address outside its range - https://github.com/advisories/GHSA-j6r3-76f7-8jcv
-ip-address: Address6 builds a parse diagnostic proportional to the input with no length bound, allowing a single long string to stall or crash the process - https://github.com/advisories/GHSA-h3mg-xc3c-68pw
-ip-address: Address6 matches a zone identifier in quadratic time ahead of its length limit, allowing a single long string to stall the process - https://github.com/advisories/GHSA-rxp7-6hxx-x8q5
-fix available via `npm audit fix`
-node_modules/ip-address
-  express-rate-limit  8.0.1 - 8.5.0
-  Depends on vulnerable versions of ip-address
-  node_modules/express-rate-limit
-
-nanoid  <=3.3.17
-Severity: high
-nanoid: non-secure generators can loop indefinitely with negative size - https://github.com/advisories/GHSA-28wg-ghj8-5hjv
-nanoid: custom generators can loop indefinitely when size is zero - https://github.com/advisories/GHSA-2v37-7h3g-55p8
-nanoid: Integer Overflow or Wraparound - https://github.com/advisories/GHSA-xwg4-73v4-xw9w
-fix available via `npm audit fix`
-node_modules/nanoid
-
-path-to-regexp  <0.1.13
-Severity: high
-path-to-regexp vulnerable to Regular Expression Denial of Service via multiple route parameters - https://github.com/advisories/GHSA-37ch-88jc-xwx2
-fix available via `npm audit fix`
-node_modules/path-to-regexp
-
-picomatch  4.0.0 - 4.0.3
-Severity: high
-Picomatch: Method Injection in POSIX Character Classes causes incorrect Glob Matching - https://github.com/advisories/GHSA-3v7f-55p6-f55p
-Picomatch has a ReDoS vulnerability via extglob quantifiers - https://github.com/advisories/GHSA-c2c7-rcm5-vvqj
-fix available via `npm audit fix`
-node_modules/picomatch
-
-postcss  <=8.5.22
-Severity: high
-PostCSS has XSS via Unescaped </style> in its CSS Stringify Output - https://github.com/advisories/GHSA-qx2v-qp2m-jg93
-PostCSS: Arbitrary file read and information disclosure via attacker-controlled sourceMappingURL in CSS comments - https://github.com/advisories/GHSA-6g55-p6wh-862q
-PostCSS: incomplete fix of GHSA-6g55-p6wh-862q — attacker-controlled sourceMappingURL reads arbitrary .map files when `from` is unset - https://github.com/advisories/GHSA-fxqj-rqcc-2cmp
-PostCSS: Path Traversal in Previous Source Map Auto-Loading (sourceMappingURL) leads to Arbitrary .map File Disclosure - https://github.com/advisories/GHSA-r28c-9q8g-f849
-fix available via `npm audit fix`
-node_modules/postcss
-
-proxy-addr  1.1.0 - 2.0.7
-Severity: critical
-proxy-addr vulnerable to IP spoofing via IPv4-mapped IPv6 trust subnet - https://github.com/advisories/GHSA-jqcg-44mw-7w3h
-fix available via `npm audit fix`
-node_modules/proxy-addr
 
 qs  2.2.5 - 6.16.0
 Severity: moderate
@@ -89,44 +14,7 @@ qs : qs.stringify with arrayFormat 'comma' throws an uncaught TypeError on array
 fix available via `npm audit fix`
 node_modules/qs
 
-semver  6.0.0 - 6.3.1
-Severity: moderate
-node-semver has Regular Expression Denial of Service (ReDoS) in range parsing - https://github.com/advisories/GHSA-rfgr-cjwv-66j6
-fix available via `npm audit fix`
-node_modules/semver
-
-shell-quote  <=1.8.4
-Severity: critical
-shell-quote quote() does not escape newlines in object .op values - https://github.com/advisories/GHSA-w7jw-789q-3m8p
-shell-quote: Quadratic-complexity Denial of Service in `parse()` (CWE-407) - https://github.com/advisories/GHSA-395f-4hp3-45gv
-fix available via `npm audit fix`
-node_modules/shell-quote
-  concurrently  9.2.1
-  Depends on vulnerable versions of shell-quote
-  node_modules/concurrently
-
-source-map-js  1.0.0 - 1.2.1
-Severity: high
-source-map-js allows event-loop denial of service through indexed source-map section offsets - https://github.com/advisories/GHSA-68fv-2mgg-jv7q
-fix available via `npm audit fix`
-node_modules/source-map-js
-
-vite  <=6.4.5
-Severity: critical
-Vite Vulnerable to Path Traversal in Optimized Deps `.map` Handling - https://github.com/advisories/GHSA-4w7w-66w2-5vf9
-Vite Vulnerable to Arbitrary File Read via Vite Dev Server WebSocket - https://github.com/advisories/GHSA-p9ff-h696-f583
-launch-editor: NTLMv2 hash disclosure via UNC path handling on Windows - https://github.com/advisories/GHSA-v6wh-96g9-6wx3
-launch-editor: escapeCmdArgs() omits % escaping on Windows - https://github.com/advisories/GHSA-698v-4r3x-3vcv
-launch-editor: Editor CLI flag misinterpretation causing arbitrary command execution for some editors - https://github.com/advisories/GHSA-r825-w8mm-5pxw
-launch-editor: `fs.existsSync()` existence check can be bypassed on Windows - https://github.com/advisories/GHSA-587h-7wmj-h5pm
-Vite: Cross origin script execution through Vite custom middleware - https://github.com/advisories/GHSA-9jrq-w75r-8gcw
-Vite: Files outside `server.fs.allow` could be served when project paths match system paths on non-Windows machine - https://github.com/advisories/GHSA-rq7h-c2jc-7f22
-vite: `server.fs.deny` bypass on Windows alternate paths - https://github.com/advisories/GHSA-fx2h-pf6j-xcff
-Vite: Network-exposed development server permits remote code execution - https://github.com/advisories/GHSA-p4f5-76q4-ffq7
-fix available via `npm audit fix`
-node_modules/vite
-
-18 vulnerabilities (2 low, 4 moderate, 8 high, 4 critical)
+2 vulnerabilities (1 low, 1 moderate)
 
 To address all issues, run:
   npm audit fix
