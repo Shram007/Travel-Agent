@@ -8,11 +8,11 @@ transforming...
 rendering chunks...
 computing gzip size...
 [2mdist/[22m[32mindex.html                 [39m[1m[2m  0.96 kB[22m[1m[22m[2m │ gzip:   0.55 kB[22m
-[2mdist/[22m[2massets/[22m[35mindex-Dvv8pI8S.css  [39m[1m[2m 44.10 kB[22m[1m[22m[2m │ gzip:   8.17 kB[22m
-[2mdist/[22m[2massets/[22m[36mindex-DyYx4M9t.js   [39m[1m[33m543.43 kB[39m[22m[2m │ gzip: 175.58 kB[22m
+[2mdist/[22m[2massets/[22m[35mindex-B8V45glE.css  [39m[1m[2m 44.16 kB[22m[1m[22m[2m │ gzip:   8.20 kB[22m
+[2mdist/[22m[2massets/[22m[36mindex-C-SK_mc3.js   [39m[1m[33m544.34 kB[39m[22m[2m │ gzip: 176.04 kB[22m
 [33m
 (!) Some chunks are larger than 500 kB after minification. Consider:
 - Using dynamic import() to code-split the application
 - Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
 - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
-[32m✓ built in 3.09s[39m
+[32m✓ built in 2.34s[39m
