@@ -1,101 +1,98 @@
-> ✅ Repo verified: Hackathon_7March — pushed from version1.1 branch
+# Travel Agent Atlas
 
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
+A travel-planning agent that works on a world map. Ask for "beach destinations in Europe under $3000" and it looks up each candidate, flies you around its picks, and prices the trip.
 
-# Run and deploy your AI Studio app
+![Atlas on a laptop, showing its three picks on the map](docs/atlas.png)
 
-This contains everything you need to run your app locally.
+## Try it
 
-## Run Locally
-
-**Prerequisites:**  Node.js
-
-
-1. Install dependencies:
-   `npm install`
-2. Set the required API keys in `.env`:
-   - `GEMINI_API_KEY`: For Google Gemini AI.
-   - `EXA_API_KEY`: For Exa search grounding.
-   - `GMI_CLOUD_API_KEY`: (Optional) for GMI Cloud models.
-3. Run the app (Frontend + Backend):
-   `npm run dev`
-
-The app will be available at `http://localhost:3000`. The backend runs on `localhost:8080` (proxied via `/api`).
-
-## Vercel Deployment
-
-This project is optimized for deployment on [Vercel](https://vercel.com). It uses **Vercel Serverless Functions** for the backend logic.
-
-### Deployment Steps
-
-1. **Connect to Vercel**: Push your code to GitHub/GitLab/Bitbucket and import it as a New Project on Vercel.
-2. **Environment Variables**: Add the following secrets in the Vercel Dashboard:
-   - `GEMINI_API_KEY`
-   - `EXA_API_KEY`
-   - `GMI_CLOUD_API_KEY` (if using GMI models)
-3. **Build Settings**: Vercel should automatically detect Vite. Use the default settings:
-   - Framework Preset: `Vite`
-   - Build Command: `npm run build`
-   - Output Directory: `dist`
-4. **Deploy**: Vercel will build the frontend and automatically set up the serverless functions in the `api/` directory.
-
-### Project Structure (Vercel-aligned)
-
-- `src/`: React frontend (Vite).
-- `api/`: Serverless functions (Express) handling `/api/*` routes.
-- `vercel.json`: Routing and configuration.
-- `package.json`: Unified dependencies and scripts.
-
-## GMI Cloud Integration
-
-Atlas supports [GMI Cloud](https://www.gmicloud.ai/) as an alternative LLM provider alongside Google Gemini.
-GMI Cloud offers an OpenAI-compatible inference API with models such as **DeepSeek-R1**, **Llama 3.3 70B**, and **Qwen 2.5 72B**.
-
-### How it works
-
-```
-Browser  →  POST /api/gmi/chat  →  Express backend  →  https://api.gmi-serving.com/v1
+```bash
+npm install
+npm run dev:frontend
 ```
 
-The `GMI_CLOUD_API_KEY` is kept on the backend so it is never exposed in the browser bundle.
+Open http://localhost:3000. No keys needed: it starts in **sample mode**.
 
-### Setup
+| | Sample mode (default) | Live mode |
+|---|---|---|
+| Who replies | A script with fixed rules | The model you pick |
+| Searches | Atlas's own 37 destination records | The web, through [Exa](https://exa.ai) |
+| Fares | Made up from distance | The model's estimate from its search |
+| Cost | Nothing. Shows what a real run would cost | What the providers report |
+| Runs in | The browser | The server, which holds the keys |
 
-1. Obtain a GMI Cloud API key at <https://app.gmi-serving.com/api-keys>
+The agent loop, tool router, answer checks and cost meter are the same code in both modes. Only the model and the search behind them are swapped.
 
-2. Add it to your root `.env` file or Vercel environment variables:
+## How it works
 
-   ```bash
-   GMI_CLOUD_API_KEY=your_key_here
-   ```
-
-3. GMI Cloud logic is now integrated into the `api/` serverless functions. Local development automatically starts the server.
-
-4. In the Atlas chat UI, open the model selector and choose any **GMI Cloud** model:
-   - `deepseek-ai/DeepSeek-R1`
-   - `meta-llama/Meta-Llama-3.3-70B-Instruct`
-   - `Qwen/Qwen2.5-72B-Instruct`
-
-### Available API endpoint
-
-| Method | Path | Description |
-|--------|------|-------------|
-| `POST` | `/api/gmi/chat` | Proxies a chat completion request to GMI Cloud |
-
-**Request body:**
-```json
-{
-  "model": "deepseek-ai/DeepSeek-R1",
-  "messages": [
-    { "role": "system", "content": "..." },
-    { "role": "user",   "content": "Suggest beach destinations under $2000" }
-  ]
-}
+```
+message ─▶ ReAct loop ─▶ model ─▶ tool calls ─▶ router ─▶ searches (in parallel)
+               ▲                                              │
+               └────────────── results go back ◀──────────────┘
+               └─▶ checked JSON answer + steps + cost
 ```
 
-**Response:**
-```json
-{ "content": "{ ... atlas JSON response ... }" }
+- **[`shared/agent.ts`](shared/agent.ts)** runs the loop. A model can ask for several tools in one turn, and they run at the same time. One request makes at most 4 model calls.
+- **[`shared/tools.ts`](shared/tools.ts)** holds the five tools and the router. `research_trip` searches things to do, hotels and flights together. A bad tool call comes back to the model as an error it can fix.
+- **[`shared/parse.ts`](shared/parse.ts)** checks everything a model writes. Places that aren't in the data never reach the map.
+- **[`shared/cost.ts`](shared/cost.ts)** prices every model call and search. Each reply shows its cost, and the cost log compares the same tokens across all four models.
+- **[`api/llm/client.ts`](api/llm/client.ts)** is the one OpenAI-compatible client that reaches all four models.
+
+### Models
+
+| Model | Provider | Input / output per 1M tokens |
+|---|---|---|
+| Gemini 2.5 Pro | Google | $1.25 / $10.00 |
+| DeepSeek V4 Flash | GMI Cloud | $0.14 / $0.28 |
+| DeepSeek R1 Distill Llama 70B | GMI Cloud | $0.25 / $0.75 |
+| Qwen3.8 Flash | GMI Cloud | $0.16 / $0.47 |
+
+List prices from the providers' pages on 2026-12-31, without discounts. To change a model, edit [`shared/models.ts`](shared/models.ts).
+
+The first version used DeepSeek-R1, Llama 3.3 70B and Qwen 2.5 72B. GMI Cloud no longer lists those.
+
+## Live mode
+
+```bash
+cp .env.example .env    # add the keys you have
+npm run dev             # page on :3000, server on :8080
 ```
+
+Then press **Live models** in the chat. `GEMINI_API_KEY` or `GMI_CLOUD_API_KEY` is enough to start, and `EXA_API_KEY` adds web search. The server reads the keys, and the page never sees them.
+
+Live mode has been tested against stand-ins for the providers, not with real keys.
+
+If you put a server with keys on the public internet, anyone who opens it can spend on them. It allows 10 questions a minute per visitor, counted per server instance, and has no login. Set spending limits with the providers first.
+
+| Method | Path | |
+|---|---|---|
+| `GET` | `/api/health` | Which models and searches this server has keys for |
+| `POST` | `/api/chat` | `{ message, model, params?, history?, viewingId? }` → `{ answer, steps, sources, cost }` |
+
+## Tests
+
+```bash
+npm test            # agent, router, parser, costs, sample mode and server
+npm run test:e2e    # real browser: laptop, Android and iPhone sizes
+npm run lint        # types
+```
+
+Every pull request runs all of them, builds the Docker image and checks that no key name ends up in the page.
+
+## Hosting
+
+- **GitHub Pages** (sample mode): in Settings > Pages, choose **GitHub Actions** as the source. Each push to `main` then publishes the demo.
+- **Vercel** (both modes): import the repository. `vercel.json` sets up the API.
+- **Docker** (both modes): `docker compose up --build`, then open http://localhost:8080.
+
+## Limits
+
+- Atlas knows 37 destinations. It won't suggest anywhere else.
+- Flight times, daily budgets and seasons in the destination data are rough guides.
+- Nothing can be booked here.
+
+## Who made it
+
+Started at a hackathon on March 7, 2026 by [Shram Kadia](https://github.com/Shram007), [Megh Dedhia](https://github.com/m11dedhia) and [Sanjay Kumar Balaji](https://github.com/sanjayb7). The first backend is kept in [`.legacy_backend`](.legacy_backend).
+
+Country borders: [Natural Earth](https://www.naturalearthdata.com/) through [world-atlas](https://github.com/topojson/world-atlas) (ISC license).
