@@ -5,20 +5,30 @@ on:
 permissions:
   contents: write
 jobs:
-  before:
-    if: contains(github.event.head_commit.message, '[before]')
+  lock:
+    if: contains(github.event.head_commit.message, '[lock]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --package-lock-only --no-audit --no-fund && npm audit > shots/audit.txt; true
+      - run: cp package-lock.json shots/package-lock.json && git config user.name shots && git config user.email shots@users.noreply.github.com && git add shots && git commit -qm "shots: lock" && git push -q
+  test:
+    if: contains(github.event.head_commit.message, '[test]')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm ci --no-audit --no-fund
-      - run: npx tsc --noEmit || true
-      - run: npm run build
-      - run: npm i --no-save --no-audit --no-fund @playwright/test && npx playwright install --with-deps chromium
-      - run: (npx vite preview --port 4173 &) && sleep 4 && node shots-tools/before.mjs
       - run: |
-          curl -sSL https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json -o shots/countries-110m.json
-          curl -sSL https://cdn.jsdelivr.net/npm/world-atlas@2/LICENSE -o shots/world-atlas-LICENSE || true
-          git config user.name shots && git config user.email shots@users.noreply.github.com
-          git add shots && git commit -qm "shots: before" && git push -q
+          npm run lint > shots/lint.txt 2>&1; echo "lint $?" > shots/result.txt
+          npm test > shots/unit.txt 2>&1; echo "unit $?" >> shots/result.txt
+          npm run build > shots/build.txt 2>&1; echo "build $?" >> shots/result.txt
+      - run: npx playwright install --with-deps chromium webkit
+      - run: |
+          (npx playwright test --reporter=line > shots/e2e.txt 2>&1; echo "e2e $?" >> shots/result.txt) || true
+          (npx vite preview --port 4199 >/dev/null &) ; sleep 3
+          (timeout 150 node shots-tools/after.mjs > shots/after.txt 2>&1; echo "shots $?" >> shots/result.txt) || true
+      - run: git config user.name shots && git config user.email shots@users.noreply.github.com && git add shots && git commit -qm "shots: results" && git pull -q --rebase && git push -q
