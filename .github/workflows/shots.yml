@@ -21,22 +21,38 @@ jobs:
   test:
     if: contains(github.event.head_commit.message, '[test]')
     runs-on: ubuntu-latest
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [unit, laptop, phone, iphone, pictures]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+        with: { node-version: 22, cache: npm }
       - run: npm ci --no-audit --no-fund
+      - if: matrix.part != 'unit'
+        run: npx playwright install --with-deps ${{ matrix.part == 'iphone' && 'webkit' || 'chromium' }}
       - run: |
           set +e
-          npm run lint > shots/lint.txt 2>&1; echo "lint $?" > shots/result.txt
-          npm test > shots/unit.txt 2>&1; echo "unit $?" >> shots/result.txt
-          npm run build > shots/build.txt 2>&1; echo "build $?" >> shots/result.txt
-      - run: npx playwright install --with-deps chromium webkit
-      - run: |
-          (npx playwright test --reporter=line > shots/e2e.txt 2>&1; echo "e2e $?" >> shots/result.txt) || true
-          (npx vite preview --port 4199 >/dev/null &) ; sleep 3
-          (timeout 150 node shots-tools/after.mjs > shots/after.txt 2>&1; echo "shots $?" >> shots/result.txt) || true
+          rm -rf /tmp/out; mkdir -p /tmp/out
+          P=${{ matrix.part }}
+          if [ $P = unit ]; then
+            npm run lint > /tmp/out/lint.txt 2>&1; echo "lint $?" > /tmp/out/result-unit.txt
+            npm test > /tmp/out/unit.txt 2>&1; echo "unit $?" >> /tmp/out/result-unit.txt
+            npm run build > /tmp/out/build.txt 2>&1; echo "build $?" >> /tmp/out/result-unit.txt
+          elif [ $P = pictures ]; then
+            rm -rf shots/after; npm run build >/dev/null 2>&1; (npx vite preview --port 4199 >/dev/null 2>&1 &); sleep 3
+            timeout 100 node shots-tools/after.mjs > /tmp/out/after.txt 2>&1; echo "pictures $?" > /tmp/out/result-pictures.txt
+            cp -r shots/after /tmp/out/after
+          else
+            CI= timeout 200 npx playwright test --project=$P --reporter=line --timeout=20000 > /tmp/out/e2e-$P.txt 2>&1; echo "$P $?" > /tmp/out/result-$P.txt
+          fi
+          true
       - run: |
           git config user.name shots && git config user.email shots@users.noreply.github.com
-          git checkout -q -- . ':!shots' || true
-          git add shots && git commit -qm "shots results" && git pull -q --rebase && git push -q
+          for i in 1 2 3 4 5 6; do
+            git fetch -q origin tmp/atlas-shots && git reset -q --hard origin/tmp/atlas-shots
+            mkdir -p shots && cp -r /tmp/out/. shots/ && git add -f shots && git commit -qm "shots results ${{ matrix.part }}" && git push -q && break
+            sleep $((RANDOM % 4 + 1))
+          done
