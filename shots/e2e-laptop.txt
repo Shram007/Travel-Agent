@@ -1,0 +1,90 @@
+[WebServer] 
+[WebServer] (!) Some chunks are larger than 500 kB after minification. Consider:
+[WebServer] - Using dynamic import() to code-split the application
+[WebServer] - Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+[WebServer] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+
+
+Running 7 tests using 2 workers
+
+[1/7] [laptop] › e2e/atlas.spec.ts:33:1 › a visitor goes from a question to a priced itinerary
+[2/7] [laptop] › e2e/atlas.spec.ts:62:1 › a reply shows its steps, and the cost log prices it on every model
+[3/7] [laptop] › e2e/atlas.spec.ts:87:1 › live mode explains itself when no server is there
+[WebServer] 7:56:20 AM [vite] http proxy error: /api/health
+[WebServer] AggregateError [ECONNREFUSED]: 
+[WebServer]     at internalConnectMultiple (node:net:1135:18)
+[WebServer]     at afterConnectMultiple (node:net:1716:7)
+
+[4/7] [laptop] › e2e/atlas.spec.ts:93:1 › live mode uses the server when it has keys
+  1) [laptop] › e2e/atlas.spec.ts:93:1 › live mode uses the server when it has keys ────────────────
+
+    Error: http://localhost:4173/api/chat
+
+    expect(received).toBeLessThan(expected)
+
+    Expected: < 400
+    Received:   502
+
+      10 |   page.on('response', (r) => {
+      11 |     if (r.url().startsWith('http://localhost') && !r.url().endsWith('/api/health')) {
+    > 12 |       expect(r.status(), r.url()).toBeLessThan(400);
+         |                                   ^
+      13 |     }
+      14 |   });
+      15 |   await page.goto('./');
+        at _Page.<anonymous> (/home/runner/work/Travel-Agent/Travel-Agent/e2e/atlas.spec.ts:12:35)
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByRole('region', { name: 'Chat with Atlas' })
+    Expected substring: "GMI Cloud is rate limiting this server."
+    Received string:    "Atlas AISampleLive modelsLive replies through this server.Welcome to Atlas. Tell me where you dream of going or what you can spend, and I'll look things up and show my picks on the map.Where next?Try Rome.$0.0078 · Qwen3.8 Flash · 1 search1Ran 1 search in 1.2sHotels in Rome2Wrote the answer2 model calls, 4,300 tokens.Rome guideAnd after that?Working out what to look upModelGemini 2.5 Pro (Google), no keyDeepSeek V4 Flash (GMI Cloud), no keyDeepSeek R1 Distill Llama 70B (GMI Cloud), no keyQwen3.8 Flash (GMI Cloud)"
+
+    Call log:
+      - Expect "toContainText" getByRole('region', { name: 'Chat with Atlas' }) with timeout 5000ms
+      - waiting for getByRole('region', { name: 'Chat with Atlas' })
+        - locator resolved to <section aria-label="Chat with Atlas" class="fixed z-40 bottom-0 inset-x-2 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-[600px] lg:left-6 lg:translate-x-0 lg:bottom-6 lg:w-[400px] flex flex-col bg-parchment border border-ink/10 rounded-t-2xl lg:rounded-2xl overflow-hidden h-[78dvh] lg:h-auto lg:top-[176px]">…</section>
+        - unexpected value "Atlas AISampleLive modelsLive replies through this server.Welcome to Atlas. Tell me where you dream of going or what you can spend, and I'll look things up and show my picks on the map.Where next?Try Rome.$0.0078 · Qwen3.8 Flash · 1 search1Ran 1 search in 1.2sHotels in Rome2Wrote the answer2 model calls, 4,300 tokens.Rome guideAnd after that?Working out what to look upModelGemini 2.5 Pro (Google), no keyDeepSeek V4 Flash (GMI Cloud), no keyDeepSeek R1 Distill Llama 70B (GMI Cloud), no keyQwen3.8 Flash (GMI Cloud)"
+      - Test ended.
+
+
+      120 |
+      121 |   await ask(page, 'And after that?');
+    > 122 |   await expect(chat(page)).toContainText('GMI Cloud is rate limiting this server.');
+          |                            ^
+      123 | });
+      124 |
+      125 | test('the guide on the map answers about where it stands', async ({ page }) => {
+        at /home/runner/work/Travel-Agent/Travel-Agent/e2e/atlas.spec.ts:122:28
+
+    Error Context: test-results/atlas-live-mode-uses-the-server-when-it-has-keys-laptop/error-context.md
+
+
+[5/7] [laptop] › e2e/atlas.spec.ts:125:1 › the guide on the map answers about where it stands
+  2) [laptop] › e2e/atlas.spec.ts:62:1 › a reply shows its steps, and the cost log prices it on every model 
+
+    Test timeout of 20000ms exceeded.
+
+    Error: locator.selectOption: Test timeout of 20000ms exceeded.
+    Call log:
+      - waiting for getByLabel('Model', { exact: true })
+
+
+      72 |   await expect(chat(page)).toContainText('Trip settings now: 7 days');
+      73 |
+    > 74 |   await page.getByLabel('Model', { exact: true }).selectOption({ label: 'Qwen3.8 Flash (GMI Cloud)' });
+         |                                                   ^
+      75 |   await ask(page, 'Best things to do in Lisbon');
+      76 |   await expect(chat(page).getByTestId('receipt')).toHaveCount(2);
+      77 |   if (isPhone(page)) await page.getByRole('button', { name: 'Hide the chat' }).click();
+        at /home/runner/work/Travel-Agent/Travel-Agent/e2e/atlas.spec.ts:74:51
+
+    Error Context: test-results/atlas-a-reply-shows-its-st-7697a-og-prices-it-on-every-model-laptop/error-context.md
+
+
+[6/7] [laptop] › e2e/atlas.spec.ts:139:1 › trip settings change the plan, and an unknown city is called out
+[7/7] [laptop] › e2e/atlas.spec.ts:156:1 › nothing runs off the side of the screen
+  2 failed
+    [laptop] › e2e/atlas.spec.ts:62:1 › a reply shows its steps, and the cost log prices it on every model 
+    [laptop] › e2e/atlas.spec.ts:93:1 › live mode uses the server when it has keys ─────────────────
+  5 passed (29.6s)
