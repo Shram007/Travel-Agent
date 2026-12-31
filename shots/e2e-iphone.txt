@@ -1,0 +1,143 @@
+[WebServer] 
+[WebServer] (!) Some chunks are larger than 500 kB after minification. Consider:
+[WebServer] - Using dynamic import() to code-split the application
+[WebServer] - Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+[WebServer] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+
+
+Running 7 tests using 2 workers
+
+[1/7] [iphone] › e2e/atlas.spec.ts:62:1 › a reply shows its steps, and the cost log prices it on every model
+[2/7] [iphone] › e2e/atlas.spec.ts:33:1 › a visitor goes from a question to a priced itinerary
+  1) [iphone] › e2e/atlas.spec.ts:62:1 › a reply shows its steps, and the cost log prices it on every model 
+
+    Test timeout of 20000ms exceeded.
+
+    Error: locator.selectOption: Test timeout of 20000ms exceeded.
+    Call log:
+      - waiting for getByLabel('Model', { exact: true })
+
+
+      72 |   await expect(chat(page)).toContainText('Trip settings now: 7 days');
+      73 |
+    > 74 |   await page.getByLabel('Model', { exact: true }).selectOption({ label: 'Qwen3.8 Flash (GMI Cloud)' });
+         |                                                   ^
+      75 |   await ask(page, 'Best things to do in Lisbon');
+      76 |   await expect(chat(page).getByTestId('receipt')).toHaveCount(2);
+      77 |   if (isPhone(page)) await page.getByRole('button', { name: 'Hide the chat' }).click();
+        at /home/runner/work/Travel-Agent/Travel-Agent/e2e/atlas.spec.ts:74:51
+
+    Error Context: test-results/atlas-a-reply-shows-its-st-7697a-og-prices-it-on-every-model-iphone/error-context.md
+
+
+  2) [iphone] › e2e/atlas.spec.ts:33:1 › a visitor goes from a question to a priced itinerary ──────
+
+    Test timeout of 20000ms exceeded.
+
+    Error: locator.click: Test timeout of 20000ms exceeded.
+    Call log:
+      - waiting for getByRole('dialog', { name: 'Dubrovnik' }).getByRole('button', { name: 'Add to Trip' })
+        - locator resolved to <button class="w-full py-3 flex items-center justify-center gap-2 rounded-xl bg-ink text-parchment hover:bg-ink/85 transition-all font-mono text-[11px] uppercase tracking-widest">…</button>
+      - attempting click action
+        - waiting for element to be visible, enabled and stable
+        - element is not stable
+      - retrying click action
+        - waiting for element to be visible, enabled and stable
+
+
+      48 |     await expect(details).toContainText('Not a real quote');
+      49 |     await expect(details).toContainText('Places to See');
+    > 50 |     await details.getByRole('button', { name: 'Add to Trip' }).click();
+         |                                                                ^
+      51 |     await details.getByRole('button', { name: `Close ${name}` }).click();
+      52 |   }
+      53 |
+        at /home/runner/work/Travel-Agent/Travel-Agent/e2e/atlas.spec.ts:50:64
+
+    Error Context: test-results/atlas-a-visitor-goes-from-a-question-to-a-priced-itinerary-iphone/error-context.md
+
+
+[3/7] [iphone] › e2e/atlas.spec.ts:87:1 › live mode explains itself when no server is there
+[4/7] [iphone] › e2e/atlas.spec.ts:93:1 › live mode uses the server when it has keys
+[WebServer] 7:56:11 AM [vite] http proxy error: /api/health
+[WebServer] AggregateError [ECONNREFUSED]: 
+[WebServer]     at internalConnectMultiple (node:net:1135:18)
+[WebServer]     at afterConnectMultiple (node:net:1716:7)
+
+[5/7] [iphone] › e2e/atlas.spec.ts:125:1 › the guide on the map answers about where it stands
+  3) [iphone] › e2e/atlas.spec.ts:93:1 › live mode uses the server when it has keys ────────────────
+
+    Error: http://localhost:4173/api/chat
+
+    expect(received).toBeLessThan(expected)
+
+    Expected: < 400
+    Received:   502
+
+      10 |   page.on('response', (r) => {
+      11 |     if (r.url().startsWith('http://localhost') && !r.url().endsWith('/api/health')) {
+    > 12 |       expect(r.status(), r.url()).toBeLessThan(400);
+         |                                   ^
+      13 |     }
+      14 |   });
+      15 |   await page.goto('./');
+        at _Page.<anonymous> (/home/runner/work/Travel-Agent/Travel-Agent/e2e/atlas.spec.ts:12:35)
+
+    Error Context: test-results/atlas-live-mode-uses-the-server-when-it-has-keys-iphone/error-context.md
+
+
+[6/7] [iphone] › e2e/atlas.spec.ts:139:1 › trip settings change the plan, and an unknown city is called out
+[7/7] [iphone] › e2e/atlas.spec.ts:156:1 › nothing runs off the side of the screen
+  4) [iphone] › e2e/atlas.spec.ts:125:1 › the guide on the map answers about where it stands ───────
+
+    Test timeout of 20000ms exceeded.
+
+    Error: locator.click: Test timeout of 20000ms exceeded.
+    Call log:
+      - waiting for getByRole('button', { name: 'Stop tour' })
+        - locator resolved to <button title="Stop tour" aria-label="Stop tour" class="h-10 min-w-10 lg:px-3 rounded-xl flex items-center justify-center lg:justify-start gap-2 shadow-lg border bg-red-50 text-red-700 border-red-200 hover:bg-red-100 transition-all">…</button>
+      - attempting click action
+        2 × waiting for element to be visible, enabled and stable
+          - element is visible, enabled and stable
+          - scrolling into view if needed
+          - done scrolling
+          - <div class="px-4 pt-3 pb-1">…</div> from <div class="absolute inset-0 overflow-hidden">…</div> subtree intercepts pointer events
+        - retrying click action
+        - waiting 20ms
+        2 × waiting for element to be visible, enabled and stable
+          - element is visible, enabled and stable
+          - scrolling into view if needed
+          - done scrolling
+          - <div class="px-4 pt-3 pb-1">…</div> from <div class="absolute inset-0 overflow-hidden">…</div> subtree intercepts pointer events
+        - retrying click action
+          - waiting 100ms
+        10 × waiting for element to be visible, enabled and stable
+           - element is visible, enabled and stable
+           - scrolling into view if needed
+           - done scrolling
+           - <div class="px-4 pt-3 pb-1">…</div> from <div class="absolute inset-0 overflow-hidden">…</div> subtree intercepts pointer events
+         - retrying click action
+           - waiting 500ms
+        - waiting for element to be visible, enabled and stable
+      - element was detached from the DOM, retrying
+
+
+      27 |
+      28 | async function endTour(page: Page) {
+    > 29 |   await page.getByRole('button', { name: 'Stop tour' }).click();
+         |                                                         ^
+      30 |   await expect(suggestions(page)).toBeVisible();
+      31 | }
+      32 |
+        at endTour (/home/runner/work/Travel-Agent/Travel-Agent/e2e/atlas.spec.ts:29:57)
+        at /home/runner/work/Travel-Agent/Travel-Agent/e2e/atlas.spec.ts:129:9
+
+    Error Context: test-results/atlas-the-guide-on-the-map-answers-about-where-it-stands-iphone/error-context.md
+
+
+  4 failed
+    [iphone] › e2e/atlas.spec.ts:33:1 › a visitor goes from a question to a priced itinerary ───────
+    [iphone] › e2e/atlas.spec.ts:62:1 › a reply shows its steps, and the cost log prices it on every model 
+    [iphone] › e2e/atlas.spec.ts:93:1 › live mode uses the server when it has keys ─────────────────
+    [iphone] › e2e/atlas.spec.ts:125:1 › the guide on the map answers about where it stands ────────
+  3 passed (50.0s)
