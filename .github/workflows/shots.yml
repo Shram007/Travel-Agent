@@ -1,0 +1,24 @@
+name: shots (temporary)
+on:
+  push:
+    branches: [tmp/atlas-shots]
+permissions:
+  contents: write
+jobs:
+  before:
+    if: contains(github.event.head_commit.message, '[before]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsc --noEmit || true
+      - run: npm run build
+      - run: npm i --no-save --no-audit --no-fund @playwright/test && npx playwright install --with-deps chromium
+      - run: (npx vite preview --port 4173 &) && sleep 4 && node shots-tools/before.mjs
+      - run: |
+          curl -sSL https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json -o shots/countries-110m.json
+          curl -sSL https://cdn.jsdelivr.net/npm/world-atlas@2/LICENSE -o shots/world-atlas-LICENSE || true
+          git config user.name shots && git config user.email shots@users.noreply.github.com
+          git add shots && git commit -qm "shots: before" && git push -q
