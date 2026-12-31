@@ -92,6 +92,37 @@ const REGION_LABELS: Array<{ label: string; lon: number; lat: number }> = [
   { label: 'OCEANIA', lon: 145, lat: -30 },
 ];
 
+type Box = [x0: number, y0: number, x1: number, y1: number];
+type LabelSpot = { dx: number; dy: number; anchor: 'middle' | 'start' | 'end' };
+
+const overlaps = (a: Box, b: Box) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+
+// Sides of a dot a label can go on, best first, in screen pixels.
+const LABEL_SPOTS: LabelSpot[] = [
+  { dx: 0, dy: -12, anchor: 'middle' },
+  { dx: 0, dy: 23, anchor: 'middle' },
+  { dx: 16, dy: 4, anchor: 'start' },
+  { dx: -16, dy: 4, anchor: 'end' },
+  { dx: 0, dy: -26, anchor: 'middle' },
+];
+
+/** Gives each label the first side of its dot that nothing else covers. */
+function placeLabels(labels: Array<{ id: string; x: number; y: number; text: string }>, taken: Box[]) {
+  const boxes = [...taken];
+  const spots: Record<string, LabelSpot> = {};
+  for (const { id, x, y, text } of labels) {
+    const w = text.length * 6.7; // 11px monospace
+    const boxAt = ({ dx, dy, anchor }: LabelSpot): Box => {
+      const left = x + dx - (anchor === 'middle' ? w / 2 : anchor === 'end' ? w : 0);
+      return [left - 3, y + dy - 10, left + w + 3, y + dy + 2];
+    };
+    const spot = LABEL_SPOTS.find((s) => !boxes.some((b) => overlaps(b, boxAt(s)))) ?? LABEL_SPOTS[0];
+    spots[id] = spot;
+    boxes.push(boxAt(spot));
+  }
+  return spots;
+}
+
 /** Countries, borders and grid. Kept apart so that zooming never redraws them. */
 const Land = React.memo(function Land({ world, pathGen }: { world: any; pathGen: d3.GeoPath }) {
   if (!world) return null;
@@ -331,6 +362,23 @@ export const Map: React.FC<MapProps> = ({
   const isNamed = (d: Destination) => suggestedIds.includes(d.id) || selectedIds.includes(d.id);
   const drawOrder = [...destinations.filter((d) => !isNamed(d)), ...destinations.filter(isNamed)];
 
+  const priceOf = (d: Destination) => {
+    const price = suggestedPrices[d.id];
+    return suggestedIds.includes(d.id) && typeof price === 'number' ? `$${price.toLocaleString('en-US')}` : '';
+  };
+  const toScreen = (pt: [number, number]) => ({ x: pt[0] * k, y: pt[1] * k });
+  // Named places choose first, so pointing at another dot doesn't move their labels.
+  const labels = [...destinations.filter(isNamed), ...destinations.filter((d) => !isNamed(d))].flatMap((d) => {
+    const pt = project(d);
+    if (!pt || !(isNamed(d) || d.id === hoveredId || d.id === openDestination?.id)) return [];
+    return [{ id: d.id, ...toScreen(pt), text: `${d.name} ${priceOf(d)}`.trim() }];
+  });
+  const guide = avatarProjPos && toScreen(avatarProjPos);
+  const labelSpots = placeLabels(labels, [
+    ...labels.map(({ x, y }): Box => [x - 9, y - 9, x + 9, y + 9]),
+    ...(guide ? [[guide.x - 22, guide.y - 9, guide.x + 22, guide.y + 28] as Box] : []), // with the name under it
+  ]);
+
   function markerFill(dest: Destination): string {
     if (selectedIds.includes(dest.id)) return '#C9A84C';
     if (suggestedIds.includes(dest.id)) return '#2D7A5F';
@@ -445,8 +493,8 @@ export const Map: React.FC<MapProps> = ({
             const isHovered = hoveredId === dest.id;
             const isFocused = openDestination?.id === dest.id;
             const isSuggestedFocus = isSuggested && isFocused;
-            const showLabel = isHovered || isSelected || isFocused || isSuggested;
-            const price = suggestedPrices[dest.id];
+            const labelSpot = labelSpots[dest.id];
+            const price = priceOf(dest);
 
             const rVal = (isHovered || isFocused ? 6 : isSelected || isSuggestedFocus ? 5.8 : isSuggested ? 5.2 : 4);
             const r = (typeof rVal === 'number' && isFinite(rVal)) ? rVal / k : 4 / k;
@@ -512,11 +560,11 @@ export const Map: React.FC<MapProps> = ({
                 />
 
                 {/* Label */}
-                {showLabel && (
+                {labelSpot && (
                   <text
-                    x={0}
-                    y={-(r + 6 / k)}
-                    textAnchor="middle"
+                    x={labelSpot.dx / k}
+                    y={labelSpot.dy / k}
+                    textAnchor={labelSpot.anchor}
                     fill="#1A1A1A"
                     stroke="#F4E4BC"
                     strokeWidth={3 / k}
@@ -527,9 +575,7 @@ export const Map: React.FC<MapProps> = ({
                     style={{ pointerEvents: 'none', userSelect: 'none' }}
                   >
                     {dest.name}
-                    {isSuggested && typeof price === 'number' && (
-                      <tspan fill="#235F4A"> ${price.toLocaleString('en-US')}</tspan>
-                    )}
+                    {price && <tspan fill="#235F4A"> {price}</tspan>}
                   </text>
                 )}
 

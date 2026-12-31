@@ -279,7 +279,7 @@ export const ChatDock: React.FC<ChatDockProps> = ({
 
             {/* Quick suggestions */}
             {messages.length === 1 && !isThinking && (
-              <div className="px-4 pb-3 flex-shrink-0">
+              <div className="px-4 pt-3 pb-3 flex-shrink-0">
                 <div className="flex items-center gap-1.5 mb-2">
                   <Lightbulb size={12} className="text-ink/60" />
                   <span className="font-mono text-[11px] uppercase tracking-widest text-ink/70">Try asking</span>
@@ -289,7 +289,7 @@ export const ChatDock: React.FC<ChatDockProps> = ({
                     <button
                       key={s}
                       onClick={() => handleSend(s)}
-                      className="text-[13px] font-sans text-ink/80 bg-ink/[0.04] hover:bg-ink/[0.08] border border-ink/[0.12] rounded-full px-3 py-1.5 transition-colors text-left leading-tight"
+                      className="max-lg:last:hidden text-[13px] font-sans text-ink/80 bg-ink/[0.04] hover:bg-ink/[0.08] border border-ink/[0.12] rounded-full px-3 py-1.5 transition-colors text-left leading-tight"
                     >
                       {s}
                     </button>

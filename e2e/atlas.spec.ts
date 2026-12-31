@@ -13,7 +13,8 @@ test.beforeEach(async ({ page }) => {
     }
   });
   await page.goto('./');
-  await expect(page.getByText('Charting the world...')).toBeHidden();
+  // The first page of a run can wait on a browser that is still starting up.
+  await expect(page.getByText('Charting the world...')).toBeHidden({ timeout: 20_000 });
 });
 
 async function ask(page: Page, text: string) {
