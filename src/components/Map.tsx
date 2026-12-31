@@ -6,11 +6,10 @@
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import * as d3 from 'd3';
 import * as topojson from 'topojson-client';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { Plus, Minus, Maximize2 } from 'lucide-react';
 import { Destination } from '../data/destinations';
-import { LocalPlace, LOCAL_PLACE_COLORS } from '../data/localPlaces';
-import { TripParams, AIResponse } from '../services/travelService';
+import type { AgentRun, AtlasSettings, TripParams } from '../services/travelService';
 import { AvatarSVG, NarrationBubble } from './AICursor';
 import { AvatarChat } from './AvatarChat';
 
@@ -29,22 +28,25 @@ interface MapProps {
   selectedIds: string[];
   suggestedIds: string[];
   suggestedPrices: Record<string, number>;
-  selectedSuggestedId: string | null;
-  confirmedDestination: Destination | null;
-  localPlaces: LocalPlace[];
+  /** The place whose details are open. The camera goes there. */
+  openDestination: Destination | null;
+  /** Pixels at each side that panels cover */
+  insetLeft: number;
+  insetRight: number;
+  insetBottom: number;
   avatarDestination: Destination | null;
   isAvatarChatOpen: boolean;
-  focusedId: string | null;
   mode: AppMode;
   origin: string;
   originCoords: [number, number];
   tripParams: TripParams;
   aiCursor: AICursorState | null;
   onSkipTourStop: () => void;
+  onStopTour: () => void;
   onAvatarChatToggle: () => void;
   onSelectDestination: (dest: Destination) => void;
-  onSelectSuggestedNode: (dest: Destination) => void;
-  onAIResponse: (response: AIResponse) => void;
+  settings: AtlasSettings;
+  onRun: (run: AgentRun) => void;
 }
 
 interface ZoomState {
@@ -53,7 +55,8 @@ interface ZoomState {
   k: number;
 }
 
-const WORLD_TOPO_URL = 'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json';
+// Natural Earth borders from the world-atlas package, served with the app.
+const WORLD_TOPO_URL = `${import.meta.env.BASE_URL}countries-110m.json`;
 
 function greatCircleArc(
   from: [number, number],
@@ -89,15 +92,76 @@ const REGION_LABELS: Array<{ label: string; lon: number; lat: number }> = [
   { label: 'OCEANIA', lon: 145, lat: -30 },
 ];
 
+type Box = [x0: number, y0: number, x1: number, y1: number];
+type LabelSpot = { dx: number; dy: number; anchor: 'middle' | 'start' | 'end' };
+
+const overlaps = (a: Box, b: Box) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+
+// Sides of a dot a label can go on, best first, in screen pixels.
+const LABEL_SPOTS: LabelSpot[] = [
+  { dx: 0, dy: -12, anchor: 'middle' },
+  { dx: 0, dy: 23, anchor: 'middle' },
+  { dx: 16, dy: 4, anchor: 'start' },
+  { dx: -16, dy: 4, anchor: 'end' },
+  { dx: 0, dy: -26, anchor: 'middle' },
+  { dx: 0, dy: -40, anchor: 'middle' },
+];
+
+/** Gives each label the first side of its dot that nothing else covers. */
+function placeLabels(labels: Array<{ id: string; x: number; y: number; text: string }>, taken: Box[]) {
+  const boxes = [...taken];
+  const spots: Record<string, LabelSpot> = {};
+  for (const { id, x, y, text } of labels) {
+    const w = text.length * 6.7; // 11px monospace
+    const boxAt = ({ dx, dy, anchor }: LabelSpot): Box => {
+      const left = x + dx - (anchor === 'middle' ? w / 2 : anchor === 'end' ? w : 0);
+      return [left - 3, y + dy - 10, left + w + 3, y + dy + 2];
+    };
+    const spot = LABEL_SPOTS.find((s) => !boxes.some((b) => overlaps(b, boxAt(s)))) ?? LABEL_SPOTS[0];
+    spots[id] = spot;
+    boxes.push(boxAt(spot));
+  }
+  return spots;
+}
+
+/** Countries, borders and grid. Kept apart so that zooming never redraws them. */
+const Land = React.memo(function Land({ world, pathGen }: { world: any; pathGen: d3.GeoPath }) {
+  if (!world) return null;
+  const countries = (topojson.feature(world, world.objects.countries) as any).features as any[];
+  return (
+    <g>
+      {countries.map((feature, i) => (
+        <path key={feature.id ?? `country-${i}`} d={pathGen(feature) ?? ''} fill="#E8D5A8" />
+      ))}
+      <path
+        d={pathGen(topojson.mesh(world, world.objects.countries)) ?? ''}
+        fill="none"
+        stroke="#2C2C2C"
+        strokeWidth={0.5}
+        strokeOpacity={0.55}
+        vectorEffect="non-scaling-stroke"
+      />
+      <path
+        d={pathGen(d3.geoGraticule()()) ?? ''}
+        fill="none"
+        stroke="#8B7455"
+        strokeWidth={0.25}
+        strokeOpacity={0.18}
+        vectorEffect="non-scaling-stroke"
+      />
+    </g>
+  );
+});
+
 export const Map: React.FC<MapProps> = ({
   destinations,
   selectedIds,
   suggestedIds,
   suggestedPrices,
-  selectedSuggestedId,
-  confirmedDestination,
-  localPlaces,
-  focusedId,
+  openDestination,
+  insetLeft,
+  insetRight,
+  insetBottom,
   mode,
   origin,
   originCoords,
@@ -106,11 +170,13 @@ export const Map: React.FC<MapProps> = ({
   tripParams,
   aiCursor,
   onSkipTourStop,
+  onStopTour,
   onAvatarChatToggle,
   onSelectDestination,
-  onSelectSuggestedNode,
-  onAIResponse,
+  settings,
+  onRun,
 }) => {
+  const reduceMotion = useReducedMotion();
   const svgRef = useRef<SVGSVGElement>(null);
   const gRef = useRef<SVGGElement>(null);
   const zoomRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
@@ -143,26 +209,14 @@ export const Map: React.FC<MapProps> = ({
     () =>
       d3
         .geoNaturalEarth1()
-        .scale(dims.w / 6.3)
-        .translate([dims.w / 2, dims.h / 2]),
-    [dims]
+        .scale(Math.max((dims.w - insetLeft) / 6.3, Math.min(dims.h / 7.5, 110)))
+        .translate([insetLeft + (dims.w - insetLeft) / 2, dims.h / 2]),
+    [dims, insetLeft]
   );
 
   const pathGen = useMemo(() => d3.geoPath().projection(projection), [projection]);
 
-  const countries = useMemo(() => {
-    if (!worldData) return [];
-    return (topojson.feature(worldData, (worldData as any).objects.countries) as any).features as any[];
-  }, [worldData]);
-
-  const borders = useMemo(() => {
-    if (!worldData) return '';
-    return pathGen(topojson.mesh(worldData, (worldData as any).objects.countries)) ?? '';
-  }, [worldData, pathGen]);
-
   const sphere = useMemo(() => pathGen({ type: 'Sphere' } as any) ?? '', [pathGen]);
-
-  const graticule = useMemo(() => pathGen(d3.geoGraticule()()) ?? '', [pathGen]);
 
   useEffect(() => {
     if (!svgRef.current || !gRef.current) return;
@@ -229,40 +283,57 @@ export const Map: React.FC<MapProps> = ({
     }));
   }, [mode, selectedDestinations, projection, originCoords]);
 
-  // Deep zoom into confirmed destination (scale 7)
-  useEffect(() => {
-    if (!confirmedDestination || !svgRef.current || !zoomRef.current) return;
-    const pt = projection([confirmedDestination.longitude, confirmedDestination.latitude]);
-    if (!pt) return;
-    const scale = 7;
-    const tx = dims.w / 2 - pt[0] * scale;
-    const ty = dims.h / 2 - pt[1] * scale;
-    d3.select(svgRef.current)
-      .transition()
-      .duration(1200)
-      .ease(d3.easeCubicInOut)
-      .call(zoomRef.current.transform, d3.zoomIdentity.translate(tx, ty).scale(scale));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [confirmedDestination?.id]);
+  /** Moves the camera so these places fill the uncovered part of the map. */
+  const frame = useCallback(
+    (places: [number, number][], maxScale: number) => {
+      const points = places.map((p) => projection(p)).filter((p): p is [number, number] => p !== null);
+      if (points.length === 0 || !svgRef.current || !zoomRef.current) return;
 
-  const handleSuggestedNodeClick = useCallback(
-    (dest: Destination) => {
-      if (svgRef.current && zoomRef.current) {
-        const pt = projection([dest.longitude, dest.latitude]);
-        if (pt) {
-          const scale = 4;
-          const tx = dims.w / 2 - pt[0] * scale;
-          const ty = dims.h / 2 - pt[1] * scale;
-          d3.select(svgRef.current)
-            .transition()
-            .duration(900)
-            .call(zoomRef.current.transform, d3.zoomIdentity.translate(tx, ty).scale(scale));
-        }
-      }
-      onSelectSuggestedNode(dest);
+      const isPhone = dims.w < 1024;
+      const top = isPhone ? 150 : 90;
+      const width = dims.w - insetLeft - insetRight;
+      const height = dims.h - top - insetBottom - 90;
+      const [x0, x1] = d3.extent(points, (p) => p[0]) as [number, number];
+      const [y0, y1] = d3.extent(points, (p) => p[1]) as [number, number];
+      const room = isPhone ? 0.6 : 0.65; // the rest is for labels
+      const scale = Math.max(1, Math.min(maxScale, (width * room) / (x1 - x0 || 1), (height * room) / (y1 - y0 || 1)));
+      const target = d3.zoomIdentity
+        .translate(insetLeft + width / 2 - ((x0 + x1) / 2) * scale, top + height * 0.45 - ((y0 + y1) / 2) * scale)
+        .scale(scale);
+
+      const svg = d3.select(svgRef.current);
+      if (reduceMotion) svg.call(zoomRef.current.transform, target);
+      else svg.transition().duration(1200).ease(d3.easeCubicInOut).call(zoomRef.current.transform, target);
     },
-    [dims, projection, onSelectSuggestedNode]
+    [projection, dims, insetLeft, insetRight, insetBottom, reduceMotion]
   );
+
+  const lonLat = (d: Destination): [number, number] => [d.longitude, d.latitude];
+  const isTouring = aiCursor !== null;
+
+  // The camera moves only when there is something new to show, so the map
+  // stays where the person drags it. That is why these leave out `frame`.
+  /* eslint-disable react-hooks/exhaustive-deps */
+  useEffect(() => {
+    if (openDestination) frame([lonLat(openDestination)], 3);
+  }, [openDestination?.id]);
+
+  useEffect(() => {
+    // A phone shows too little of the world at once, so follow the tour there.
+    if (aiCursor) frame(dims.w < 1024 ? [lonLat(aiCursor.destination)] : destinations.map(lonLat), 2.6);
+  }, [aiCursor?.destination.id]);
+
+  useEffect(() => {
+    if (!isTouring && !openDestination && suggestedIds.length > 0) {
+      frame(destinations.filter((d) => suggestedIds.includes(d.id)).map(lonLat), 3);
+    }
+  }, [isTouring, suggestedIds.join()]);
+
+  useEffect(() => {
+    if (mode === 'explore' || selectedDestinations.length === 0) return;
+    frame([...(mode === 'flight' ? [originCoords] : []), ...selectedDestinations.map(lonLat)], 3);
+  }, [mode]);
+  /* eslint-enable react-hooks/exhaustive-deps */
 
   // Safety check for zoom scale k to prevent NaN/Infinity in calculations.
   const k = (typeof zoom.k === 'number' && zoom.k > 0) ? zoom.k : 1;
@@ -288,6 +359,32 @@ export const Map: React.FC<MapProps> = ({
   // Narration screen pos (same as avatar during tour)
   const cursorScreenPos = avatarScreenPos;
 
+  // Named places last, so other dots don't cover their labels.
+  const isNamed = (d: Destination) => suggestedIds.includes(d.id) || selectedIds.includes(d.id);
+  const drawOrder = [...destinations.filter((d) => !isNamed(d)), ...destinations.filter(isNamed)];
+
+  const priceOf = (d: Destination) => {
+    const price = suggestedPrices[d.id];
+    return suggestedIds.includes(d.id) && typeof price === 'number' ? `$${price.toLocaleString('en-US')}` : '';
+  };
+  const toScreen = (pt: [number, number]) => ({ x: pt[0] * k, y: pt[1] * k });
+  // Named places choose first, so pointing at another dot doesn't move their labels.
+  const labels = [...destinations.filter(isNamed), ...destinations.filter((d) => !isNamed(d))].flatMap((d) => {
+    const pt = project(d);
+    if (!pt || !(isNamed(d) || d.id === hoveredId || d.id === openDestination?.id)) return [];
+    return [{ id: d.id, ...toScreen(pt), text: `${d.name} ${priceOf(d)}`.trim() }];
+  });
+  const guide = avatarProjPos && toScreen(avatarProjPos);
+  const labelSpots = placeLabels(labels, [
+    ...labels.map(({ x, y }): Box => [x - 9, y - 9, x + 9, y + 9]),
+    ...(guide
+      ? ([
+          [guide.x - 12, guide.y - 9, guide.x + 12, guide.y + 12],
+          [guide.x - 20, guide.y + 14, guide.x + 20, guide.y + 28], // the name under it
+        ] as Box[])
+      : []),
+  ]);
+
   function markerFill(dest: Destination): string {
     if (selectedIds.includes(dest.id)) return '#C9A84C';
     if (suggestedIds.includes(dest.id)) return '#2D7A5F';
@@ -307,7 +404,7 @@ export const Map: React.FC<MapProps> = ({
           >
             <div className="text-center space-y-3">
               <div className="w-10 h-10 border-2 border-[#8B7B5C]/30 border-t-[#8B7B5C] animate-spin rounded-full mx-auto" />
-              <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#5C5C5C]/60">
+              <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#5C5C5C]/60">
                 Charting the world...
               </p>
             </div>
@@ -319,34 +416,16 @@ export const Map: React.FC<MapProps> = ({
         ref={svgRef}
         width={dims.w}
         height={dims.h}
+        role="group"
+        aria-label="World map of destinations"
         className="cursor-grab active:cursor-grabbing select-none"
-        style={{ display: 'block' }}
+        style={{ display: 'block', touchAction: 'none' }}
       >
-        <defs>
-          <filter id="marker-shadow" x="-80%" y="-80%" width="260%" height="260%">
-            <feDropShadow dx="0" dy="1" stdDeviation="2" floodColor="#1A1A1A" floodOpacity="0.3" />
-          </filter>
-        </defs>
-
         {/* Ocean — same parchment as background */}
         <path d={sphere} fill="#F4E4BC" />
 
         <g ref={gRef}>
-          {/* Land */}
-          {countries.map((feature: any, idx: number) => (
-            <path
-              key={feature.id || `country-${idx}`}
-              d={pathGen(feature) ?? ''}
-              fill="#E8D5A8"
-              stroke="none"
-            />
-          ))}
-
-          {/* Borders */}
-          <path d={borders} fill="none" stroke="#2C2C2C" strokeWidth={0.5 / k} strokeOpacity={0.55} />
-
-          {/* Graticule */}
-          <path d={graticule} fill="none" stroke="#8B7455" strokeWidth={0.25 / k} strokeOpacity={0.18} />
+          <Land world={worldData} pathGen={pathGen} />
 
           {/* Region labels */}
           {REGION_LABELS.map((r) => {
@@ -359,8 +438,8 @@ export const Map: React.FC<MapProps> = ({
                 y={pt[1]}
                 textAnchor="middle"
                 fill="#8B7B5C"
-                fillOpacity={0.35}
-                fontSize={10 / k}
+                fillOpacity={0.6}
+                fontSize={11 / k}
                 fontFamily="'JetBrains Mono', monospace"
                 letterSpacing={2 / k}
                 style={{ userSelect: 'none', pointerEvents: 'none' }}
@@ -398,39 +477,6 @@ export const Map: React.FC<MapProps> = ({
               />
             ) : null
           )}
-          {/* ── Local place markers (destination mode) ───────────────────── */}
-          {confirmedDestination && localPlaces.map((place) => {
-            const pt = projection([place.lng, place.lat]);
-            if (!pt) return null;
-            const color = LOCAL_PLACE_COLORS[place.type];
-            return (
-              <g
-                key={`local-${place.name}`}
-                transform={`translate(${pt[0]}, ${pt[1]})`}
-                style={{ pointerEvents: 'none' }}
-              >
-                {/* Glow ring */}
-                <circle r={9 / k} fill={color} opacity={0.15} />
-                {/* Main dot */}
-                <circle r={5 / k} fill={color} stroke="#F5F2ED" strokeWidth={1 / k} />
-                {/* Inner dot */}
-                <circle r={2 / k} fill="#F5F2ED" />
-                {/* Label */}
-                <text
-                  y={-(9 / k)}
-                  textAnchor="middle"
-                  fill="#1A1A1A"
-                  fontSize={8 / k}
-                  fontFamily="'JetBrains Mono', monospace"
-                  fontWeight="500"
-                  style={{ userSelect: 'none' }}
-                >
-                  {place.name}
-                </text>
-              </g>
-            );
-          })}
-
           {/* Atlas avatar — always visible, moves to destinations */}
           {avatarProjPos && (
             <AvatarSVG
@@ -444,18 +490,17 @@ export const Map: React.FC<MapProps> = ({
           )}
 
           {/* Destination markers */}
-          {destinations.map((dest) => {
+          {drawOrder.map((dest) => {
             const pt = project(dest);
             if (!pt) return null;
             const [x, y] = pt;
             const isSelected = selectedIds.includes(dest.id);
             const isSuggested = suggestedIds.includes(dest.id);
-            const isSuggestedFocus = selectedSuggestedId === dest.id;
-            const isOtherSuggested = selectedSuggestedId !== null && isSuggested && !isSuggestedFocus;
             const isHovered = hoveredId === dest.id;
-            const isFocused = focusedId === dest.id;
-            const showLabel = isHovered || isSelected || isFocused || isSuggestedFocus;
-            const price = suggestedPrices[dest.id];
+            const isFocused = openDestination?.id === dest.id;
+            const isSuggestedFocus = isSuggested && isFocused;
+            const labelSpot = labelSpots[dest.id];
+            const price = priceOf(dest);
 
             const rVal = (isHovered || isFocused ? 6 : isSelected || isSuggestedFocus ? 5.8 : isSuggested ? 5.2 : 4);
             const r = (typeof rVal === 'number' && isFinite(rVal)) ? rVal / k : 4 / k;
@@ -464,11 +509,27 @@ export const Map: React.FC<MapProps> = ({
               <g
                 key={dest.id}
                 transform={`translate(${x}, ${y})`}
-                style={{ cursor: 'pointer', opacity: isOtherSuggested ? 0.25 : 1, transition: 'opacity 0.35s' }}
-                onClick={() => (isSuggested ? handleSuggestedNodeClick(dest) : onSelectDestination(dest))}
+                style={{ cursor: 'pointer' }}
+                onClick={() => onSelectDestination(dest)}
+                {...(isSuggested || isSelected
+                  ? {
+                      role: 'button',
+                      tabIndex: 0,
+                      'aria-label': `Open ${dest.name}`,
+                      onKeyDown: (e: React.KeyboardEvent) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onSelectDestination(dest);
+                        }
+                      },
+                    }
+                  : {})}
                 onMouseEnter={() => setHoveredId(dest.id)}
                 onMouseLeave={() => setHoveredId(null)}
               >
+                {/* Bigger target for fingers */}
+                <circle r={14 / k} fill="transparent" />
+
                 {/* Suggested pulse ring */}
                 {isSuggested && !isSelected && (
                   <circle
@@ -500,50 +561,27 @@ export const Map: React.FC<MapProps> = ({
                 <circle
                   r={r}
                   fill={isSuggestedFocus ? '#C9A84C' : markerFill(dest)}
-                  filter="url(#marker-shadow)"
+                  stroke="#F4E4BC"
+                  strokeWidth={1 / k}
                 />
 
-                {/* Suggested fare tag */}
-                {isSuggested && typeof price === 'number' && (
-                  <g transform={`translate(${10 / k}, ${-12 / k})`} style={{ pointerEvents: 'none' }}>
-                    <rect
-                      x={0}
-                      y={0}
-                      width={34 / k}
-                      height={12 / k}
-                      rx={3 / k}
-                      fill="#F5F2ED"
-                      stroke={isSuggestedFocus ? '#C9A84C' : '#2D7A5F'}
-                      strokeWidth={0.8 / k}
-                      opacity={0.96}
-                    />
-                    <text
-                      x={17 / k}
-                      y={8 / k}
-                      textAnchor="middle"
-                      fill={isSuggestedFocus ? '#8B6A30' : '#1A1A1A'}
-                      fontSize={6.8 / k}
-                      fontFamily="'JetBrains Mono', monospace"
-                      fontWeight="700"
-                    >
-                      ${price}
-                    </text>
-                  </g>
-                )}
-
                 {/* Label */}
-                {showLabel && (
+                {labelSpot && (
                   <text
-                    x={0}
-                    y={-(r + 6 / k)}
-                    textAnchor="middle"
-                    fill={isSelected || isSuggestedFocus ? '#C9A84C' : '#1A1A1A'}
-                    fontSize={9 / k}
+                    x={labelSpot.dx / k}
+                    y={labelSpot.dy / k}
+                    textAnchor={labelSpot.anchor}
+                    fill="#1A1A1A"
+                    stroke="#F4E4BC"
+                    strokeWidth={3 / k}
+                    paintOrder="stroke"
+                    fontSize={11 / k}
                     fontFamily="'JetBrains Mono', monospace"
-                    fontWeight={isSelected || isSuggestedFocus ? '600' : '400'}
+                    fontWeight={isSelected || isSuggested ? '700' : '500'}
                     style={{ pointerEvents: 'none', userSelect: 'none' }}
                   >
                     {dest.name}
+                    {price && <tspan fill="#235F4A"> {price}</tspan>}
                   </text>
                 )}
 
@@ -577,6 +615,8 @@ export const Map: React.FC<MapProps> = ({
           screenY={cursorScreenPos.y}
           screenW={dims.w}
           screenH={dims.h}
+          insetBottom={insetBottom}
+          onStop={onStopTour}
           stopIndex={aiCursor.stopIndex}
           totalStops={aiCursor.totalStops}
           destinationName={aiCursor.destination.name}
@@ -596,12 +636,13 @@ export const Map: React.FC<MapProps> = ({
           currentDestination={avatarActiveDest}
           originName={origin}
           tripParams={tripParams}
-          onAIResponse={onAIResponse}
+          settings={settings}
+          onRun={onRun}
         />
       )}
 
       {/* Zoom controls */}
-      <div className="absolute bottom-36 right-5 z-20 flex flex-col gap-1.5">
+      <div className={`absolute bottom-32 right-4 lg:bottom-6 lg:right-6 z-20 flex-col gap-1.5 ${isTouring ? 'hidden lg:flex' : 'flex'}`}>
         {[
           { icon: <Plus size={15} />, fn: handleZoomIn, title: 'Zoom in' },
           { icon: <Minus size={15} />, fn: handleZoomOut, title: 'Zoom out' },
@@ -611,7 +652,8 @@ export const Map: React.FC<MapProps> = ({
             key={title}
             onClick={fn}
             title={title}
-            className="w-9 h-9 bg-parchment/90 backdrop-blur-sm border border-ink/10 shadow-md flex items-center justify-center text-ink/50 hover:text-ink hover:bg-parchment transition-all rounded"
+            aria-label={title}
+            className="w-10 h-10 bg-parchment/90 backdrop-blur-sm border border-ink/10 shadow-md flex items-center justify-center text-ink/70 hover:text-ink hover:bg-parchment transition-all rounded"
           >
             {icon}
           </button>
@@ -630,13 +672,14 @@ export const Map: React.FC<MapProps> = ({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 4 }}
               transition={{ duration: 0.15 }}
-              className="absolute bottom-36 left-1/2 -translate-x-1/2 pointer-events-none z-20"
+              className="absolute bottom-28 lg:bottom-6 pointer-events-none z-20 hidden lg:block -translate-x-1/2"
+              style={{ left: insetLeft + (dims.w - insetLeft) / 2 }}
             >
               <div className="bg-ink/85 backdrop-blur-sm text-parchment px-4 py-2 rounded text-center shadow-xl">
-                <p className="font-mono text-[8px] uppercase tracking-[0.15em] text-parchment/50">
+                <p className="font-mono text-[10px] uppercase tracking-[0.15em] text-parchment/75">
                   {dest.country} · {dest.region}
                 </p>
-                <p className="font-mono text-[10px] tracking-wider mt-0.5">{dest.coordinates}</p>
+                <p className="font-mono text-[11px] tracking-wider mt-0.5">{dest.coordinates}</p>
               </div>
             </motion.div>
           );
@@ -651,10 +694,11 @@ export const Map: React.FC<MapProps> = ({
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
-            className="absolute top-5 left-1/2 -translate-x-1/2 z-20 pointer-events-none"
+            className="absolute top-36 lg:top-6 -translate-x-1/2 z-20 pointer-events-none w-max"
+            style={{ left: insetLeft + (dims.w - insetLeft - insetRight) / 2 }}
           >
-            <div className="bg-emerald/90 backdrop-blur-sm text-parchment px-5 py-2 rounded-full shadow-lg border border-emerald/20">
-              <span className="font-mono text-[9px] uppercase tracking-[0.2em]">
+            <div className="bg-emerald text-parchment px-5 py-2 rounded-full shadow-lg border border-emerald/20">
+              <span className="font-mono text-[11px] uppercase tracking-[0.12em]">
                 Flight Discovery · Routes from {origin || 'New York'}
               </span>
             </div>

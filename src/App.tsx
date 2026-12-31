@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useMemo, useCallback, useRef } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { SlidersHorizontal, List, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { motion, AnimatePresence, MotionConfig } from 'motion/react';
+import { SlidersHorizontal, List, Receipt } from 'lucide-react';
 
 import { Map } from './components/Map';
 import type { AICursorState } from './components/Map';
@@ -13,552 +13,461 @@ import { ChatDock } from './components/ChatDock';
 import { TravelControls } from './components/TravelControls';
 import { TripSummary } from './components/TripSummary';
 import { DetailPanel } from './components/DetailPanel';
+import { CostLog } from './components/CostLog';
 
+import { originCoords } from '../shared/geo';
+import { DEFAULT_MODEL_ID } from '../shared/models';
 import { destinations, Destination } from './data/destinations';
-import { LOCAL_PLACES, LocalPlace } from './data/localPlaces';
-import { TripParams, AIResponse, TourStop } from './services/travelService';
-
-// City → coordinates lookup for origin node
-const CITY_COORDS: Record<string, [number, number]> = {
-  'new york': [-74.006, 40.7128],
-  'san francisco': [-122.4194, 37.7749],
-  'los angeles': [-118.2437, 34.0522],
-  'chicago': [-87.6298, 41.8781],
-  'miami': [-80.1918, 25.7617],
-  'seattle': [-122.3321, 47.6062],
-  'boston': [-71.0589, 42.3601],
-  'denver': [-104.9903, 39.7392],
-  'toronto': [-79.3832, 43.6532],
-  'london': [-0.1276, 51.5074],
-  'paris': [2.3522, 48.8566],
-  'amsterdam': [4.9041, 52.3676],
-  'berlin': [13.405, 52.52],
-  'madrid': [-3.7038, 40.4168],
-  'rome': [12.4964, 41.9028],
-  'dubai': [55.2708, 25.2048],
-  'singapore': [103.8198, 1.3521],
-  'tokyo': [139.6917, 35.6895],
-  'sydney': [151.2093, -33.8688],
-  'hong kong': [114.1694, 22.3193],
-  'mumbai': [72.8777, 19.076],
-  'delhi': [77.209, 28.6139],
-  'bangkok': [100.5018, 13.7563],
-};
-
-function getOriginCoords(origin: string): [number, number] {
-  const key = origin.toLowerCase().trim();
-  for (const [city, coords] of Object.entries(CITY_COORDS)) {
-    if (key.includes(city) || city.includes(key)) return coords;
-  }
-  return [-74.006, 40.7128]; // fallback: New York
-}
+import { useIsWide } from './hooks';
+import type { AgentRun, AtlasSettings, TourStop, TripParams } from './services/travelService';
 
 type AppMode = 'explore' | 'build' | 'flight';
+type SidePanel = 'controls' | 'itinerary' | 'costs' | null;
+
+const CHAT_WIDTH = 440; // the chat column and its margins on a wide screen
+const DETAIL_WIDTH = 384;
+const PANEL_WIDTH = 320;
 
 const DEFAULT_PARAMS: TripParams = {
   origin: 'New York',
   budget: 3000,
   duration: 10,
-  season: 'summer',
+  season: 'year-round',
 };
+
+const byId = (id: string) => destinations.find((d) => d.id === id);
+const isDestination = (d: Destination | undefined): d is Destination => !!d;
 
 interface ActionButtonProps {
   icon: React.ReactNode;
   label: string;
   active?: boolean;
   badge?: number;
-  disabled?: boolean;
   onClick: () => void;
 }
 
-function ActionButton({ icon, label, active, badge, disabled, onClick }: ActionButtonProps) {
+function ActionButton({ icon, label, active = false, badge, onClick }: ActionButtonProps) {
   return (
     <button
       onClick={onClick}
-      disabled={disabled}
       title={label}
-      className={`relative w-10 h-10 rounded-xl flex items-center justify-center shadow-lg transition-all border ${
+      aria-label={badge ? `${label}, ${badge}` : label}
+      aria-pressed={active}
+      className={`relative h-10 min-w-10 lg:px-3 rounded-xl flex items-center justify-center lg:justify-start gap-2 shadow-lg transition-all border ${
         active
           ? 'bg-ink text-parchment border-ink'
-          : disabled
-          ? 'bg-parchment/50 text-ink/20 border-ink/5 cursor-not-allowed'
-          : 'bg-parchment/90 backdrop-blur-sm text-ink/50 border-ink/10 hover:text-ink hover:bg-parchment hover:border-ink/20'
+          : 'bg-parchment text-ink/75 border-ink/10 hover:text-ink hover:border-ink/30'
       }`}
     >
       {icon}
-      {badge !== undefined && badge > 0 && (
-        <span className="absolute -top-1 -right-1 w-4 h-4 bg-emerald text-parchment rounded-full font-mono text-[7px] flex items-center justify-center font-bold">
-          {badge > 9 ? '9+' : badge}
+      <span className="hidden lg:inline font-mono text-[11px]">{label}</span>
+      {badge !== undefined && (
+        <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 bg-emerald text-parchment rounded-full font-mono text-[10px] flex items-center justify-center font-bold">
+          {badge}
         </span>
       )}
     </button>
   );
 }
 
+function StatBadge({ label, value, className }: { label: string; value: number; className: string }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: -6 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -6 }}
+      className={`px-4 py-2.5 shadow-lg text-right ${className}`}
+    >
+      <p className="font-mono text-[10px] uppercase tracking-wider opacity-80">{label}</p>
+      <p className="font-mono text-lg font-bold leading-none mt-0.5">{value}</p>
+    </motion.div>
+  );
+}
+
 export default function App() {
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [suggestedIds, setSuggestedIds] = useState<string[]>([]);
-  const [suggestedChipIds, setSuggestedChipIds] = useState<string[]>([]);
-  const [suggestedPrices, setSuggestedPrices] = useState<Record<string, number>>({});
-  const [selectedSuggestedId, setSelectedSuggestedId] = useState<string | null>(null);
-  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const isWide = useIsWide();
+
+  // The trip
   const [tripParams, setTripParams] = useState<TripParams>(DEFAULT_PARAMS);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [mode, setMode] = useState<AppMode>('explore');
 
+  // What Atlas suggested last
+  const [suggestedIds, setSuggestedIds] = useState<string[]>([]);
+  const [revealedIds, setRevealedIds] = useState<string[]>([]); // marked on the map so far
+  const [suggestedPrices, setSuggestedPrices] = useState<Record<string, number>>({});
+  const [fareNote, setFareNote] = useState('');
+
+  // What is open or in focus
   const [isChatOpen, setIsChatOpen] = useState(true);
-  const [isControlsOpen, setIsControlsOpen] = useState(false);
-  const [isSummaryOpen, setIsSummaryOpen] = useState(false);
+  const [sidePanel, setSidePanel] = useState<SidePanel>(null);
   const [detailDestination, setDetailDestination] = useState<Destination | null>(null);
-
-  const [activeDestination, setActiveDestination] = useState<Destination | null>(null);
-
-  // Avatar guide
   const [avatarDestination, setAvatarDestination] = useState<Destination | null>(null);
   const [isAvatarChatOpen, setIsAvatarChatOpen] = useState(false);
 
-  // AI tour cursor
+  // Who answers, and what every answer cost
+  const [settings, setSettings] = useState<AtlasSettings>({ mode: 'sample', modelId: DEFAULT_MODEL_ID });
+  const [runs, setRuns] = useState<AgentRun[]>([]);
+  const costs = useMemo(() => runs.map((r) => r.cost), [runs]);
+
+  // The guided tour
   const [aiCursor, setAiCursor] = useState<AICursorState | null>(null);
-  const tourAbortRef = useRef(false);
-  const skipResolverRef = useRef<(() => void) | null>(null);
+  const tourIdRef = useRef(0); // only the newest tour may touch the screen
+  const skipRef = useRef<(() => void) | null>(null);
 
-  const selectedDestinations = useMemo(
-    () =>
-      selectedIds
-        .map((id) => destinations.find((d) => d.id === id))
-        .filter((d): d is Destination => !!d),
-    [selectedIds]
-  );
+  const selectedDestinations = useMemo(() => selectedIds.map(byId).filter(isDestination), [selectedIds]);
+  const suggestedDestinations = useMemo(() => suggestedIds.map(byId).filter(isDestination), [suggestedIds]);
 
-  const suggestedChipDestinations = useMemo(
-    () =>
-      suggestedChipIds
-        .map((id) => destinations.find((d) => d.id === id))
-        .filter((d): d is Destination => !!d),
-    [suggestedChipIds]
-  );
+  const closeDetail = useCallback(() => setDetailDestination(null), []);
 
-  const handleSelectDestination = useCallback((dest: Destination) => {
-    setFocusedId(dest.id);
-    setDetailDestination(dest);
-    setIsControlsOpen(false);
-    setIsSummaryOpen(false);
+  const handleSkipTourStop = useCallback(() => {
+    skipRef.current?.();
+    skipRef.current = null;
   }, []);
+
+  const stopTour = useCallback(() => {
+    tourIdRef.current++;
+    handleSkipTourStop();
+    setAiCursor(null);
+    setRevealedIds(suggestedIds);
+  }, [handleSkipTourStop, suggestedIds]);
+
+  const runTour = useCallback(
+    async (script: TourStop[]) => {
+      const tourId = ++tourIdRef.current;
+      handleSkipTourStop();
+      const isStopped = () => tourIdRef.current !== tourId;
+
+      /** Waits, unless the person skips ahead. */
+      const pause = (ms: number) =>
+        new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, ms);
+          skipRef.current = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+        });
+
+      for (const [i, stop] of script.entries()) {
+        const destination = byId(stop.destinationId);
+        if (!destination) continue;
+        const cursor = { destination, narration: stop.narration, stopIndex: i, totalStops: script.length };
+
+        // Travel first, then mark the place, then talk about it.
+        setAiCursor({ ...cursor, isNarrating: false });
+        await pause(1400);
+        if (isStopped()) return;
+
+        setRevealedIds((prev) => [...prev, destination.id]);
+        setAvatarDestination(destination);
+        setAiCursor({ ...cursor, isNarrating: true });
+        await pause(Math.max(3200, stop.narration.length * 45));
+        if (isStopped()) return;
+      }
+
+      skipRef.current = null;
+      setAiCursor(null);
+    },
+    [handleSkipTourStop]
+  );
+
+  const handleRun = useCallback(
+    (run: AgentRun) => {
+      const { answer } = run;
+      setRuns((prev) => [...prev, run]);
+      if (Object.keys(answer.updatedParams).length > 0) {
+        setTripParams((prev) => ({ ...prev, ...answer.updatedParams }));
+      }
+      if (answer.suggestedDestinationIds.length === 0) return;
+
+      setSuggestedIds(answer.suggestedDestinationIds);
+      setRevealedIds([]);
+      setSuggestedPrices(answer.suggestedPrices);
+      setFareNote(
+        run.cost.estimated
+          ? 'A sample fare worked out from distance. Not a real quote.'
+          : 'Estimated by the model from its web search. Check it before you book.'
+      );
+      setDetailDestination(null);
+      setAvatarDestination(null);
+      setIsAvatarChatOpen(false);
+      setSidePanel(null);
+      if (!isWide) setIsChatOpen(false); // the chat covers a phone's map
+
+      void runTour(
+        answer.suggestedDestinationIds.map((destinationId) => ({
+          destinationId,
+          narration:
+            answer.tourScript.find((s) => s.destinationId === destinationId)?.narration ??
+            'One of my picks for this trip.',
+        }))
+      );
+    },
+    [runTour, isWide]
+  );
+
+  const handleSelectDestination = useCallback(
+    (dest: Destination) => {
+      setDetailDestination(dest);
+      setSidePanel(null);
+      setIsAvatarChatOpen(false);
+      if (suggestedIds.includes(dest.id)) {
+        stopTour();
+        setAvatarDestination(dest);
+      }
+    },
+    [stopTour, suggestedIds]
+  );
 
   const handleAddToTrip = useCallback((dest: Destination) => {
     setSelectedIds((prev) => (prev.includes(dest.id) ? prev : [...prev, dest.id]));
   }, []);
 
-  const handleRemoveFromTrip = useCallback(
-    (id: string) => {
-      if (id === '__clear_all__') {
-        setSelectedIds([]);
-        return;
-      }
-      setSelectedIds((prev) => prev.filter((i) => i !== id));
-      if (detailDestination?.id === id) setDetailDestination(null);
-    },
-    [detailDestination]
-  );
-
-  const handleSkipTourStop = useCallback(() => {
-    if (skipResolverRef.current) {
-      skipResolverRef.current();
-      skipResolverRef.current = null;
-    }
+  const handleRemoveFromTrip = useCallback((id: string) => {
+    setSelectedIds((prev) => (id === '__clear_all__' ? [] : prev.filter((i) => i !== id)));
   }, []);
-
-  const stopTour = useCallback(() => {
-    tourAbortRef.current = true;
-    if (skipResolverRef.current) skipResolverRef.current();
-    skipResolverRef.current = null;
-    setAiCursor(null);
-  }, []);
-
-  const runTour = useCallback(async (script: TourStop[], pricesById: Record<string, number>) => {
-    // Cancel any existing tour
-    tourAbortRef.current = true;
-    await new Promise((r) => setTimeout(r, 50));
-    tourAbortRef.current = false;
-
-    const skippable = () =>
-      new Promise<void>((resolve) => {
-        skipResolverRef.current = resolve;
-      });
-
-    const revealedIds: string[] = [];
-    const revealedPrices: Record<string, number> = {};
-    let lastVisited: Destination | null = null;
-
-    for (let i = 0; i < script.length; i++) {
-      if (tourAbortRef.current) break;
-      const stop = script[i];
-      const dest = destinations.find((d) => d.id === stop.destinationId);
-      if (!dest) continue;
-      lastVisited = dest;
-
-      // Move cursor to destination (no narration yet — let it travel)
-      setAiCursor({ destination: dest, narration: stop.narration, isNarrating: false, stopIndex: i, totalStops: script.length });
-      skipResolverRef.current = null;
-
-      await Promise.race([new Promise<void>((r) => setTimeout(r, 1400)), skippable()]);
-      if (tourAbortRef.current) break;
-
-      // Pause and reveal this suggested destination on the map.
-      if (!revealedIds.includes(dest.id)) {
-        revealedIds.push(dest.id);
-        setSuggestedIds([...revealedIds]);
-      }
-      const price = pricesById[dest.id];
-      if (typeof price === 'number') {
-        revealedPrices[dest.id] = price;
-        setSuggestedPrices({ ...revealedPrices });
-      }
-
-      await Promise.race([new Promise<void>((r) => setTimeout(r, 350)), skippable()]);
-      if (tourAbortRef.current) break;
-
-      // Start narration once the marker is visible.
-      skipResolverRef.current = null;
-      setAiCursor({ destination: dest, narration: stop.narration, isNarrating: true, stopIndex: i, totalStops: script.length });
-
-      const readTime = Math.max(2600, stop.narration.length * 26);
-      await Promise.race([new Promise<void>((r) => setTimeout(r, readTime)), skippable()]);
-      if (tourAbortRef.current) break;
-
-      // Hide narration before next move
-      skipResolverRef.current = null;
-      setAiCursor((prev) => (prev ? { ...prev, isNarrating: false } : null));
-      await new Promise<void>((r) => setTimeout(r, 400));
-    }
-
-    await new Promise<void>((r) => setTimeout(r, 250));
-    setAiCursor(null);
-    setSuggestedChipIds(revealedIds);
-    if (lastVisited) setAvatarDestination(lastVisited);
-  }, []);
-
-  const handleAIResponse = useCallback((response: AIResponse) => {
-    if (response.suggestedDestinationIds.length > 0) {
-      const limitedIds = response.suggestedDestinationIds.slice(0, 4);
-      const limitedPrices = Object.fromEntries(
-        Object.entries(response.suggestedPrices ?? {}).filter(([id]) => limitedIds.includes(id))
-      );
-      const narrationById = new globalThis.Map(
-        (response.tourScript ?? []).map((stop) => [stop.destinationId, stop.narration])
-      );
-      const orderedScript: TourStop[] = limitedIds.map((destinationId) => ({
-        destinationId,
-        narration:
-          narrationById.get(destinationId) ??
-          'A strong match for your trip — great value, easy logistics, and excellent timing for your dates.',
-      }));
-
-      setSuggestedIds([]);
-      setSuggestedChipIds([]);
-      setSuggestedPrices({});
-      setSelectedSuggestedId(null); // reset graph selection on new suggestions
-      setDetailDestination(null);
-      setFocusedId(null);
-      setActiveDestination(null);
-      setAvatarDestination(null);
-      setIsAvatarChatOpen(false);
-
-      void runTour(orderedScript, limitedPrices);
-    }
-    if (response.updatedParams && Object.keys(response.updatedParams).length > 0) {
-      setTripParams((prev) => ({ ...prev, ...response.updatedParams }));
-    }
-  }, [runTour]);
-
-  const handleSelectSuggestedNode = useCallback((dest: Destination) => {
-    stopTour();
-    setSelectedSuggestedId(dest.id);
-    setFocusedId(dest.id);
-    setDetailDestination(null);
-    setIsControlsOpen(false);
-    setIsSummaryOpen(false);
-    setAvatarDestination(dest);   // move avatar to selected destination
-    setIsAvatarChatOpen(false);   // close chat if open (will reopen on click)
-    setActiveDestination(dest);
-  }, [stopTour]);
 
   const handleParamsChange = useCallback((partial: Partial<TripParams>) => {
     setTripParams((prev) => ({ ...prev, ...partial }));
   }, []);
 
+  const handleSettingsChange = useCallback((partial: Partial<AtlasSettings>) => {
+    setSettings((prev) => ({ ...prev, ...partial }));
+  }, []);
+
   const handleModeChange = useCallback((newMode: AppMode) => {
     setMode(newMode);
-    if (newMode === 'build' || newMode === 'flight') {
-      setIsSummaryOpen(true);
-      setIsControlsOpen(false);
+    if (newMode !== 'explore') {
+      setDetailDestination(null);
+      setSidePanel('itinerary');
     }
   }, []);
 
-  const isDetailSelected = detailDestination
-    ? selectedIds.includes(detailDestination.id)
-    : false;
+  const togglePanel = useCallback((panel: Exclude<SidePanel, null>) => {
+    setDetailDestination(null);
+    setSidePanel((prev) => (prev === panel ? null : panel));
+  }, []);
 
-  const confirmedDestination = activeDestination;
-  const activeLocalPlaces: LocalPlace[] = confirmedDestination
-    ? (LOCAL_PLACES[confirmedDestination.id] ?? [])
-    : [];
+  // Escape closes whatever is on top.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (isAvatarChatOpen) setIsAvatarChatOpen(false);
+      else if (detailDestination) setDetailDestination(null);
+      else setSidePanel(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isAvatarChatOpen, detailDestination]);
+
+  const chatInset = isWide && isChatOpen ? CHAT_WIDTH : 0;
+  const isRightPanelOpen = sidePanel === 'itinerary' || sidePanel === 'costs';
+  const rightInset = !isWide ? 0 : detailDestination ? DETAIL_WIDTH : isRightPanelOpen ? PANEL_WIDTH : 0;
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden font-sans">
-      {/* Map layer */}
-      <Map
-        destinations={destinations}
-        selectedIds={selectedIds}
-        suggestedIds={suggestedIds}
-        suggestedPrices={suggestedPrices}
-        selectedSuggestedId={selectedSuggestedId}
-        confirmedDestination={confirmedDestination}
-        localPlaces={activeLocalPlaces}
-        avatarDestination={avatarDestination}
-        isAvatarChatOpen={isAvatarChatOpen}
-        tripParams={tripParams}
-        focusedId={focusedId}
-        mode={mode}
-        origin={tripParams.origin}
-        originCoords={getOriginCoords(tripParams.origin)}
-        aiCursor={aiCursor}
-        onSkipTourStop={handleSkipTourStop}
-        onAvatarChatToggle={() => setIsAvatarChatOpen((o) => !o)}
-        onSelectDestination={handleSelectDestination}
-        onSelectSuggestedNode={handleSelectSuggestedNode}
-        onAIResponse={handleAIResponse}
-      />
+    <MotionConfig reducedMotion="user">
+      <main className="relative w-full h-dvh overflow-hidden font-sans">
+        {/* Map layer */}
+        <Map
+          destinations={destinations}
+          selectedIds={selectedIds}
+          suggestedIds={revealedIds}
+          suggestedPrices={suggestedPrices}
+          openDestination={detailDestination}
+          insetLeft={chatInset}
+          insetRight={rightInset}
+          insetBottom={isWide ? 0 : 72}
+          avatarDestination={avatarDestination}
+          isAvatarChatOpen={isAvatarChatOpen}
+          tripParams={tripParams}
+          mode={mode}
+          origin={tripParams.origin}
+          originCoords={originCoords(tripParams.origin)}
+          aiCursor={aiCursor}
+          onSkipTourStop={handleSkipTourStop}
+          onStopTour={stopTour}
+          onAvatarChatToggle={() => setIsAvatarChatOpen((o) => !o)}
+          onSelectDestination={handleSelectDestination}
+          settings={settings}
+          onRun={handleRun}
+        />
 
-      {/* Global archival grain */}
-      <div className="fixed inset-0 pointer-events-none z-[200] archival-grain opacity-35" />
+        {/* Global archival grain */}
+        <div className="fixed inset-0 pointer-events-none z-10 archival-grain opacity-35" />
 
-      {/* ── Title card ────────────────────────────────────────────────────── */}
-      <motion.div
-        initial={{ x: -20, opacity: 0 }}
-        animate={{ x: 0, opacity: 1 }}
-        transition={{ delay: 0.3, duration: 0.5 }}
-        className="fixed top-6 left-6 z-20"
-      >
-        <div className="relative bg-parchment/92 backdrop-blur-md border border-ink/10 shadow-2xl px-6 py-5">
-          {/* Corner marks */}
-          {[
-            'top-0 left-0 border-t-2 border-l-2',
-            'top-0 right-0 border-t-2 border-r-2',
-            'bottom-0 left-0 border-b-2 border-l-2',
-            'bottom-0 right-0 border-b-2 border-r-2',
-          ].map((cls) => (
-            <div key={cls} className={`absolute w-3 h-3 border-ink/20 ${cls}`} />
-          ))}
-
-          <div className="text-center space-y-0.5">
-            <div className="flex items-center justify-center gap-2.5">
-              <div className="w-1 h-1 bg-ink/30 rotate-45" />
-              <h1 className="font-serif text-xl font-bold tracking-tight text-ink uppercase">
-                Atlas
-              </h1>
-              <div className="w-1 h-1 bg-ink/30 rotate-45" />
-            </div>
-            <p className="font-mono text-[8px] uppercase tracking-[0.22em] text-ink/40">
-              The Modern Traveler's Companion
-            </p>
-          </div>
-
-          {/* Mode pills */}
-          <div className="mt-3 flex items-center justify-center gap-1.5">
-            {(['explore', 'build', 'flight'] as AppMode[]).map((m) => (
-              <button
-                key={m}
-                onClick={() => handleModeChange(m)}
-                className={`font-mono text-[7px] uppercase tracking-widest px-2.5 py-1 rounded transition-all border ${
-                  mode === m
-                    ? 'bg-ink text-parchment border-ink'
-                    : 'border-ink/15 text-ink/40 hover:text-ink/65 hover:border-ink/25'
-                }`}
-              >
-                {m}
-              </button>
+        {/* ── Title card ──────────────────────────────────────────────────── */}
+        <header className="fixed top-3 left-1/2 -translate-x-1/2 lg:translate-x-0 lg:top-6 lg:left-6 z-20 w-max">
+          <div className="relative bg-parchment border border-ink/10 shadow-2xl px-5 py-3.5 lg:px-6 lg:py-4">
+            {/* Corner marks */}
+            {[
+              'top-0 left-0 border-t-2 border-l-2',
+              'top-0 right-0 border-t-2 border-r-2',
+              'bottom-0 left-0 border-b-2 border-l-2',
+              'bottom-0 right-0 border-b-2 border-r-2',
+            ].map((cls) => (
+              <div key={cls} className={`absolute w-3 h-3 border-ink/20 ${cls}`} />
             ))}
-          </div>
-        </div>
-      </motion.div>
 
-      {/* ── Stat badges (top-right) ────────────────────────────────────────── */}
-      <motion.div
-        initial={{ x: 20, opacity: 0 }}
-        animate={{ x: 0, opacity: 1 }}
-        transition={{ delay: 0.4, duration: 0.5 }}
-        className="fixed top-6 right-6 z-20 flex flex-col gap-2"
-      >
-        <div className="bg-parchment/90 backdrop-blur-md border border-ink/10 shadow-lg px-4 py-2.5 text-right">
-          <p className="font-mono text-[8px] uppercase tracking-widest text-ink/35">
-            World Destinations
-          </p>
-          <p className="font-mono text-lg font-bold text-ink leading-none mt-0.5">
-            {destinations.length}
-          </p>
-        </div>
-
-        <AnimatePresence>
-          {selectedIds.length > 0 && (
-            <motion.div
-              initial={{ opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              className="bg-ink text-parchment px-4 py-2.5 shadow-lg text-right"
-            >
-              <p className="font-mono text-[8px] uppercase tracking-widest text-parchment/40">
-                Trip Stops
+            <div className="text-center space-y-0.5">
+              <div className="flex items-center justify-center gap-2.5">
+                <div className="w-1 h-1 bg-ink/30 rotate-45" />
+                <h1 className="font-serif text-xl font-bold tracking-tight text-ink uppercase">Atlas</h1>
+                <div className="w-1 h-1 bg-ink/30 rotate-45" />
+              </div>
+              <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink/70">
+                The Modern Traveler's Companion
               </p>
-              <p className="font-mono text-lg font-bold leading-none mt-0.5">{selectedIds.length}</p>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        <AnimatePresence>
-          {suggestedIds.length > 0 && (
-            <motion.div
-              initial={{ opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              className="bg-emerald text-parchment px-4 py-2.5 shadow-lg text-right"
-            >
-              <p className="font-mono text-[8px] uppercase tracking-widest text-parchment/60">
-                AI Suggests
-              </p>
-              <p className="font-mono text-lg font-bold leading-none mt-0.5">
-                {suggestedIds.length}
-              </p>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </motion.div>
-
-      {/* ── Left action buttons ────────────────────────────────────────────── */}
-      <motion.div
-        initial={{ x: -20, opacity: 0 }}
-        animate={{ x: 0, opacity: 1 }}
-        transition={{ delay: 0.5 }}
-        className="fixed left-6 bottom-32 z-20 flex flex-col gap-2"
-      >
-        <ActionButton
-          icon={<SlidersHorizontal size={15} />}
-          label="Trip Controls"
-          active={isControlsOpen}
-          onClick={() => {
-            setIsControlsOpen((o) => !o);
-            if (!isControlsOpen) setIsSummaryOpen(false);
-          }}
-        />
-        <ActionButton
-          icon={<List size={15} />}
-          label="Itinerary"
-          active={isSummaryOpen}
-          badge={selectedIds.length > 0 ? selectedIds.length : undefined}
-          onClick={() => {
-            setIsSummaryOpen((o) => !o);
-            if (!isSummaryOpen) setIsControlsOpen(false);
-          }}
-        />
-
-        {/* Stop tour button — only visible while a tour is running */}
-        <AnimatePresence>
-          {aiCursor && (
-            <motion.div
-              key="stop-tour"
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.8 }}
-            >
-              <button
-                onClick={stopTour}
-                title="Stop tour"
-                className="w-10 h-10 rounded-xl flex items-center justify-center shadow-lg border bg-red-50 text-red-400 border-red-200 hover:bg-red-100 hover:text-red-500 transition-all"
-              >
-                <X size={15} />
-              </button>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </motion.div>
-
-      {/* ── Panels ────────────────────────────────────────────────────────── */}
-      <TravelControls
-        params={tripParams}
-        mode={mode}
-        isOpen={isControlsOpen}
-        onClose={() => setIsControlsOpen(false)}
-        onParamsChange={handleParamsChange}
-        onModeChange={handleModeChange}
-      />
-
-      <TripSummary
-        selectedDestinations={selectedDestinations}
-        params={tripParams}
-        isOpen={isSummaryOpen}
-        onClose={() => setIsSummaryOpen(false)}
-        onRemove={handleRemoveFromTrip}
-        onSelectDestination={handleSelectDestination}
-      />
-
-      <DetailPanel
-        destination={detailDestination}
-        isSelected={isDetailSelected}
-        onClose={() => {
-          setDetailDestination(null);
-          setFocusedId(null);
-        }}
-        onAddToTrip={handleAddToTrip}
-        onRemoveFromTrip={handleRemoveFromTrip}
-      />
-
-      {/* Suggested destination chips near chat input */}
-      <AnimatePresence>
-        {suggestedChipDestinations.length > 0 && (
-          <motion.div
-            key="destination-chips"
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 10 }}
-            className="fixed left-1/2 -translate-x-1/2 bottom-24 md:bottom-28 z-[45] w-full max-w-2xl px-4 md:px-0 pointer-events-none"
-          >
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 pointer-events-auto">
-              {suggestedChipDestinations.map((dest) => {
-                const isActive = selectedSuggestedId === dest.id;
-                const price = suggestedPrices[dest.id];
-                return (
-                  <button
-                    key={dest.id}
-                    onClick={() => handleSelectSuggestedNode(dest)}
-                    className={`shrink-0 rounded-full border px-3.5 py-1.5 font-mono text-[11px] tracking-wide transition-all ${
-                      isActive
-                        ? 'bg-emerald text-parchment border-emerald'
-                        : 'bg-parchment/95 text-ink/75 border-ink/15 hover:border-emerald/50 hover:text-ink'
-                    }`}
-                  >
-                    {dest.name}
-                    {typeof price === 'number' ? ` · $${price}` : ''}
-                  </button>
-                );
-              })}
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
-      {/* ── Chat Dock ─────────────────────────────────────────────────────── */}
-      <ChatDock
-        tripParams={tripParams}
-        onAIResponse={handleAIResponse}
-        isOpen={isChatOpen}
-        onToggle={() => setIsChatOpen((o) => !o)}
-      />
+            {/* Mode pills */}
+            <div role="group" aria-label="Map mode" className="mt-2.5 flex items-center justify-center gap-1.5">
+              {(['explore', 'build', 'flight'] as AppMode[]).map((m) => (
+                <button
+                  key={m}
+                  onClick={() => handleModeChange(m)}
+                  aria-pressed={mode === m}
+                  className={`font-mono text-[11px] uppercase tracking-wider px-3 py-1.5 rounded transition-all border ${
+                    mode === m
+                      ? 'bg-ink text-parchment border-ink'
+                      : 'border-ink/20 text-ink/70 hover:text-ink hover:border-ink/40'
+                  }`}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+          </div>
+        </header>
 
-      {/* ── Watermark ─────────────────────────────────────────────────────── */}
-      <div className="fixed bottom-5 left-6 z-10 pointer-events-none">
-        <p className="font-mono text-[8px] uppercase tracking-[0.2em] text-ink/20">
-          Atlas Cartographic · World Edition · {new Date().getFullYear()}
-        </p>
-      </div>
-    </div>
+        {/* ── Stat badges (top-right, wide screens) ───────────────────────── */}
+        <div className="fixed top-6 right-6 z-20 hidden lg:flex flex-col gap-2">
+          <StatBadge
+            label="World Destinations"
+            value={destinations.length}
+            className="bg-parchment text-ink border border-ink/10"
+          />
+          <AnimatePresence>
+            {selectedIds.length > 0 && (
+              <StatBadge key="stops" label="Trip Stops" value={selectedIds.length} className="bg-ink text-parchment" />
+            )}
+            {suggestedIds.length > 0 && (
+              <StatBadge
+                key="suggests"
+                label="Atlas Suggests"
+                value={suggestedIds.length}
+                className="bg-emerald text-parchment"
+              />
+            )}
+          </AnimatePresence>
+        </div>
+
+        {/* ── Action buttons ──────────────────────────────────────────────── */}
+        <div
+          className={`fixed left-4 bottom-32 lg:left-auto lg:right-6 lg:bottom-44 z-20 flex-col gap-2 items-stretch ${
+            aiCursor ? 'hidden lg:flex' : 'flex' // the tour card needs the room on a phone
+          }`}
+        >
+          <ActionButton
+            icon={<SlidersHorizontal size={15} />}
+            label="Trip settings"
+            active={sidePanel === 'controls'}
+            onClick={() => togglePanel('controls')}
+          />
+          <ActionButton
+            icon={<List size={15} />}
+            label="Itinerary"
+            active={sidePanel === 'itinerary'}
+            badge={selectedIds.length || undefined}
+            onClick={() => togglePanel('itinerary')}
+          />
+          <ActionButton
+            icon={<Receipt size={15} />}
+            label="Cost log"
+            active={sidePanel === 'costs'}
+            badge={runs.length || undefined}
+            onClick={() => togglePanel('costs')}
+          />
+        </div>
+
+        {/* ── Suggested destinations ──────────────────────────────────────── */}
+        <AnimatePresence>
+          {suggestedDestinations.length > 0 && !aiCursor && (isWide || !isChatOpen) && (
+            <motion.div
+              key="destination-chips"
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 10 }}
+              className="fixed inset-x-0 bottom-[72px] lg:bottom-6 z-[25] px-3 pointer-events-none"
+              style={isWide ? { left: chatInset, right: rightInset || 180 } : undefined}
+            >
+              <div
+                role="group"
+                aria-label="Suggested destinations"
+                className="flex items-center gap-2 overflow-x-auto pb-1 w-max max-w-full mx-auto pointer-events-auto"
+              >
+                {suggestedDestinations.map((dest) => {
+                  const isActive = detailDestination?.id === dest.id;
+                  const price = suggestedPrices[dest.id];
+                  return (
+                    <button
+                      key={dest.id}
+                      onClick={() => handleSelectDestination(dest)}
+                      aria-pressed={isActive}
+                      className={`shrink-0 rounded-full border px-3.5 py-2 font-mono text-[12px] shadow-md transition-all ${
+                        isActive
+                          ? 'bg-emerald text-parchment border-emerald'
+                          : 'bg-parchment text-ink/80 border-ink/20 hover:border-emerald hover:text-ink'
+                      }`}
+                    >
+                      {dest.name}
+                      {typeof price === 'number' ? ` · $${price.toLocaleString('en-US')}` : ''}
+                    </button>
+                  );
+                })}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* ── Chat ────────────────────────────────────────────────────────── */}
+        <ChatDock
+          tripParams={tripParams}
+          settings={settings}
+          onSettingsChange={handleSettingsChange}
+          onRun={handleRun}
+          isOpen={isChatOpen}
+          onToggle={() => setIsChatOpen((o) => !o)}
+        />
+
+        {/* ── Panels ──────────────────────────────────────────────────────── */}
+        <TravelControls
+          params={tripParams}
+          mode={mode}
+          isOpen={sidePanel === 'controls'}
+          onClose={() => setSidePanel(null)}
+          onParamsChange={handleParamsChange}
+          onModeChange={handleModeChange}
+        />
+        <TripSummary
+          selectedDestinations={selectedDestinations}
+          params={tripParams}
+          isOpen={sidePanel === 'itinerary'}
+          onClose={() => setSidePanel(null)}
+          onRemove={handleRemoveFromTrip}
+          onSelectDestination={handleSelectDestination}
+        />
+        <CostLog requests={costs} isOpen={sidePanel === 'costs'} onClose={() => setSidePanel(null)} />
+        <DetailPanel
+          destination={detailDestination}
+          isSelected={!!detailDestination && selectedIds.includes(detailDestination.id)}
+          origin={tripParams.origin}
+          fare={detailDestination ? suggestedPrices[detailDestination.id] : undefined}
+          fareNote={fareNote}
+          onClose={closeDetail}
+          onAddToTrip={handleAddToTrip}
+          onRemoveFromTrip={handleRemoveFromTrip}
+        />
+      </main>
+    </MotionConfig>
   );
 }
