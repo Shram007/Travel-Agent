@@ -202,14 +202,6 @@ export const LOCAL_PLACES: Record<string, LocalPlace[]> = {
     { name: 'The Remarkables', lat: -45.1100, lng: 168.7822, type: 'nature' },
     { name: 'Glenorchy', lat: -44.8500, lng: 168.3833, type: 'nature' },
   ],
-  phuket: [
-    { name: 'Patong Beach', lat: 7.8956, lng: 98.2973, type: 'beach' },
-    { name: 'Kata Beach', lat: 7.8194, lng: 98.2969, type: 'beach' },
-    { name: 'Phi Phi Islands', lat: 7.7407, lng: 98.7784, type: 'island' },
-    { name: 'Old Town Phuket', lat: 7.8804, lng: 98.3923, type: 'culture' },
-    { name: 'Phang Nga Bay', lat: 8.2765, lng: 98.5022, type: 'nature' },
-    { name: 'Big Buddha', lat: 7.8272, lng: 98.3090, type: 'landmark' },
-  ],
   hanoi: [
     { name: 'Old Quarter', lat: 21.0339, lng: 105.8497, type: 'culture' },
     { name: "Hoan Kiem Lake", lat: 21.0285, lng: 105.8524, type: 'nature' },

@@ -6,8 +6,9 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Send, MapPin } from 'lucide-react';
-import { sendChatMessage, ChatMessage, TripParams, AIResponse } from '../services/travelService';
+import { askAtlas, toHistory, type AgentRun, type AtlasSettings, type ChatMessage, type TripParams } from '../services/travelService';
 import { Destination } from '../data/destinations';
+import { RunReceipt } from './RunReceipt';
 
 interface AvatarChatProps {
   isOpen: boolean;
@@ -21,7 +22,8 @@ interface AvatarChatProps {
   currentDestination: Destination | null;
   originName: string;
   tripParams: TripParams;
-  onAIResponse: (response: AIResponse) => void;
+  settings: AtlasSettings;
+  onRun: (run: AgentRun) => void;
 }
 
 const CHAT_W = 308;
@@ -45,7 +47,8 @@ export const AvatarChat: React.FC<AvatarChatProps> = ({
   currentDestination,
   originName,
   tripParams,
-  onAIResponse,
+  settings,
+  onRun,
 }) => {
   const locationName = currentDestination
     ? `${currentDestination.name}, ${currentDestination.country}`
@@ -54,8 +57,8 @@ export const AvatarChat: React.FC<AvatarChatProps> = ({
   const greeting: ChatMessage = {
     role: 'assistant',
     content: currentDestination
-      ? `I'm at **${currentDestination.name}** right now. Ask me anything about this destination — beaches, food, weather, what to do, or how to get around.`
-      : `I'm your travel guide, ready to explore. Where would you like to go? Ask me for recommendations or tell me about your ideal trip.`,
+      ? `I'm at **${currentDestination.name}** right now. Ask me about food, sights, seasons, hotels or flights.`
+      : `I'm your travel guide, ready to explore. Where would you like to go?`,
     timestamp: new Date(),
   };
 
@@ -70,7 +73,7 @@ export const AvatarChat: React.FC<AvatarChatProps> = ({
     setMessages([{
       role: 'assistant',
       content: currentDestination
-        ? `I'm at **${currentDestination.name}** right now. Ask me anything about this destination — beaches, food, weather, what to do, or how to get around.`
+        ? `I'm at **${currentDestination.name}** right now. Ask me about food, sights, seasons, hotels or flights.`
         : `I'm your travel guide, ready to explore. Where would you like to go?`,
       timestamp: new Date(),
     }]);
@@ -87,8 +90,8 @@ export const AvatarChat: React.FC<AvatarChatProps> = ({
     if (isOpen) setTimeout(() => inputRef.current?.focus(), 200);
   }, [isOpen]);
 
-  const handleSend = useCallback(async () => {
-    const text = input.trim();
+  const handleSend = useCallback(async (preset?: string) => {
+    const text = (preset ?? input).trim();
     if (!text || isLoading) return;
 
     const userMsg: ChatMessage = { role: 'user', content: text, timestamp: new Date() };
@@ -97,38 +100,38 @@ export const AvatarChat: React.FC<AvatarChatProps> = ({
     setIsLoading(true);
 
     try {
-      const history = messages.slice(-10);
-      const locationPrefix = currentDestination
-        ? `[Currently viewing: ${currentDestination.name}, ${currentDestination.country}. Region: ${currentDestination.region}. Tags: ${currentDestination.tags.join(', ')}]\n\n`
-        : '';
-
-      const response = await sendChatMessage(locationPrefix + text, history, tripParams);
+      const run = await askAtlas(
+        { message: text, history: toHistory(messages.slice(1)), params: tripParams, viewingId: currentDestination?.id },
+        settings
+      );
 
       setMessages((prev) => [
         ...prev,
-        { role: 'assistant', content: response.assistantResponse, timestamp: new Date() },
+        { role: 'assistant', content: run.answer.assistantResponse, timestamp: new Date(), run },
       ]);
-      onAIResponse(response);
-    } catch {
+      onRun(run);
+    } catch (error) {
       setMessages((prev) => [
         ...prev,
         {
           role: 'assistant',
-          content: 'Lost the signal for a moment. Try again?',
+          content: error instanceof Error ? error.message : 'Lost the signal for a moment. Try again?',
           timestamp: new Date(),
+          isError: true,
         },
       ]);
     } finally {
       setIsLoading(false);
     }
-  }, [input, isLoading, messages, currentDestination, tripParams, onAIResponse]);
+  }, [input, isLoading, messages, currentDestination, tripParams, settings, onRun]);
 
   // Compute position — prefer right of avatar, flip left if overflow, clamp vertically
   const rawLeft = screenX + GAP;
   const flippedLeft = screenX - GAP - CHAT_W;
-  const left = rawLeft + CHAT_W > screenW - 12 ? flippedLeft : rawLeft;
+  const isNarrow = screenW < 700; // no room beside the avatar, so use a bottom sheet
+  const left = isNarrow ? 12 : rawLeft + CHAT_W > screenW - 12 ? flippedLeft : rawLeft;
   const rawTop = screenY - CHAT_H / 2;
-  const top = Math.max(12, Math.min(rawTop, screenH - CHAT_H - 12));
+  const top = isNarrow ? screenH - CHAT_H - 12 : Math.max(12, Math.min(rawTop, screenH - CHAT_H - 12));
 
   // Tail side
   const tailOnLeft = left === rawLeft; // tail points left (bubble is to the right of avatar)
@@ -138,7 +141,7 @@ export const AvatarChat: React.FC<AvatarChatProps> = ({
         `Best things to do in ${currentDestination.name}`,
         `Local food I must try`,
         `Best time of year to visit`,
-        `How to get around`,
+        `What do hotels cost?`,
       ]
     : [
         'Recommend a beach destination',
@@ -156,11 +159,13 @@ export const AvatarChat: React.FC<AvatarChatProps> = ({
           animate={{ opacity: 1, scale: 1, x: 0 }}
           exit={{ opacity: 0, scale: 0.92, x: tailOnLeft ? -12 : 12 }}
           transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-          style={{ position: 'fixed', left, top, width: CHAT_W, zIndex: 55 }}
+          role="dialog"
+          aria-label="Atlas guide"
+          style={{ position: 'fixed', left, top, width: isNarrow ? screenW - 24 : CHAT_W, zIndex: 55 }}
         >
           {/* Tail connector */}
           <div
-            className={`absolute top-1/2 -translate-y-1/2 w-0 h-0 ${
+            className={`${isNarrow ? 'hidden' : ''} absolute top-1/2 -translate-y-1/2 w-0 h-0 ${
               tailOnLeft
                 ? 'right-full border-t-6 border-b-6 border-r-6 border-t-transparent border-b-transparent border-r-parchment'
                 : 'left-full border-t-6 border-b-6 border-l-6 border-t-transparent border-b-transparent border-l-parchment'
@@ -182,12 +187,12 @@ export const AvatarChat: React.FC<AvatarChatProps> = ({
                   <div className="w-1.5 h-1.5 rounded-full bg-emerald" />
                 </div>
                 <div>
-                  <span className="font-mono text-[8px] uppercase tracking-[0.2em] text-ink/40 block leading-none">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink/70 block leading-none">
                     Atlas Guide
                   </span>
                   <div className="flex items-center gap-1 mt-0.5">
                     <MapPin size={9} className="text-emerald" />
-                    <span className="font-mono text-[9px] text-ink/60 leading-none">
+                    <span className="font-mono text-[11px] text-ink/70 leading-none">
                       {locationName}
                     </span>
                   </div>
@@ -195,7 +200,8 @@ export const AvatarChat: React.FC<AvatarChatProps> = ({
               </div>
               <button
                 onClick={onClose}
-                className="w-6 h-6 flex items-center justify-center text-ink/30 hover:text-ink/60 rounded-full hover:bg-ink/5 transition-all"
+                aria-label="Close the guide chat"
+                className="w-8 h-8 flex items-center justify-center text-ink/70 hover:text-ink/60 rounded-full hover:bg-ink/5 transition-all"
               >
                 <X size={13} />
               </button>
@@ -214,13 +220,14 @@ export const AvatarChat: React.FC<AvatarChatProps> = ({
                     </div>
                   )}
                   <div
-                    className={`max-w-[82%] px-3 py-2 rounded-xl text-[12px] leading-relaxed ${
+                    className={`max-w-[82%] px-3 py-2 rounded-xl text-[13px] leading-relaxed ${
                       msg.role === 'user'
                         ? 'bg-ink text-parchment font-sans'
                         : 'bg-ink/[0.04] border border-ink/[0.07] text-ink/80 font-sans border-l-2 border-l-emerald/50'
                     }`}
                   >
                     {msg.role === 'assistant' ? parseBold(msg.content) : msg.content}
+                    {msg.run && <RunReceipt run={msg.run} compact />}
                   </div>
                 </div>
               ))}
@@ -253,8 +260,8 @@ export const AvatarChat: React.FC<AvatarChatProps> = ({
                 {quickPrompts.slice(0, 3).map((p) => (
                   <button
                     key={p}
-                    onClick={() => setInput(p)}
-                    className="text-[10px] font-mono px-2.5 py-1 rounded-full border border-ink/15 text-ink/50 hover:text-ink/75 hover:border-ink/25 transition-all truncate max-w-full"
+                    onClick={() => handleSend(p)}
+                    className="text-[11px] font-mono px-2.5 py-1 rounded-full border border-ink/15 text-ink/70 hover:text-ink/75 hover:border-ink/25 transition-all truncate max-w-full"
                   >
                     {p}
                   </button>
@@ -269,11 +276,13 @@ export const AvatarChat: React.FC<AvatarChatProps> = ({
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && handleSend()}
+                aria-label="Message to the guide"
                 placeholder={`Ask about ${currentDestination?.name ?? 'any destination'}…`}
-                className="flex-1 bg-ink/[0.04] border border-ink/[0.08] rounded-lg px-3 py-1.5 text-[12px] font-sans text-ink placeholder:text-ink/30 focus:outline-none focus:border-emerald/40 transition-colors"
+                className="flex-1 bg-ink/[0.04] border border-ink/[0.08] rounded-lg px-3 py-1.5 text-base sm:text-[13px] font-sans text-ink placeholder:text-ink/60 focus:outline-none focus:border-emerald/40 transition-colors"
               />
               <button
-                onClick={handleSend}
+                onClick={() => handleSend()}
+                aria-label="Send to the guide"
                 disabled={!input.trim() || isLoading}
                 className="w-7 h-7 rounded-lg bg-ink text-parchment flex items-center justify-center hover:bg-ink/80 disabled:opacity-30 disabled:cursor-not-allowed transition-all flex-shrink-0"
               >

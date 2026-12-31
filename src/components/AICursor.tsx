@@ -4,16 +4,21 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { SkipForward } from 'lucide-react';
+import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
+import { SkipForward, X } from 'lucide-react';
 
 // ─── Typewriter hook ─────────────────────────────────────────────────────────
 function useTypewriter(text: string, speed = 22): string {
   const [displayed, setDisplayed] = useState('');
+  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
     setDisplayed('');
     if (!text) return;
+    if (reduceMotion) {
+      setDisplayed(text);
+      return;
+    }
     let i = 0;
     const id = setInterval(() => {
       i++;
@@ -21,7 +26,7 @@ function useTypewriter(text: string, speed = 22): string {
       if (i >= text.length) clearInterval(id);
     }, speed);
     return () => clearInterval(id);
-  }, [text, speed]);
+  }, [text, speed, reduceMotion]);
 
   return displayed;
 }
@@ -65,7 +70,16 @@ export const AvatarSVG: React.FC<AvatarSVGProps> = ({
         y: { duration: 1.4, ease: [0.22, 1, 0.36, 1] },
       }}
       style={{ cursor: 'pointer' }}
+      role="button"
+      tabIndex={0}
+      aria-label={isChatOpen ? 'Close the guide chat' : 'Chat with the Atlas guide here'}
       onClick={onChatToggle}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onChatToggle();
+        }
+      }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
@@ -83,7 +97,7 @@ export const AvatarSVG: React.FC<AvatarSVGProps> = ({
         r={pulseR * 0.7}
         fill="none"
         stroke={accent}
-        strokeWidth={0.5 / k}
+        strokeWidth={0.5 / safeK}
         animate={{ r: [pulseR * 0.7, pulseR * 1.35, pulseR * 0.7], opacity: [0.25, 0, 0.25] }}
         transition={{ duration: 2.6, repeat: Infinity, ease: 'easeInOut', delay: 0.9 }}
         style={{ pointerEvents: 'none' }}
@@ -159,10 +173,10 @@ export const AvatarSVG: React.FC<AvatarSVGProps> = ({
 
       {/* "ATLAS" caption below avatar */}
       <text
-        y={bodyR + 9 / safeK}
+        y={bodyR + 11 / safeK}
         textAnchor="middle"
         fill={accent}
-        fontSize={6 / safeK}
+        fontSize={8 / safeK}
         fontFamily="'JetBrains Mono', monospace"
         fontWeight="700"
         letterSpacing={1.5 / safeK}
@@ -179,31 +193,28 @@ export const AvatarSVG: React.FC<AvatarSVGProps> = ({
         >
           <rect
             x={0} y={-8 / safeK}
-            width={(isChatOpen ? 52 : 70) / safeK}
-            height={15 / safeK}
+            width={(isChatOpen ? 72 : 90) / safeK}
+            height={18 / safeK}
             rx={3 / safeK}
             fill="#1A1A1A"
             opacity={0.88}
           />
           <text
-            x={(isChatOpen ? 26 : 35) / safeK}
-            y={2.5 / safeK}
+            x={(isChatOpen ? 36 : 45) / safeK}
+            y={4.5 / safeK}
             textAnchor="middle"
             fill="#F5F2ED"
-            fontSize={7 / safeK}
+            fontSize={10 / safeK}
             fontFamily="'JetBrains Mono', monospace"
             fontWeight="600"
           >
-            {isChatOpen ? 'close chat' : 'chat with me →'}
+            {isChatOpen ? 'close chat' : 'chat with me'}
           </text>
         </g>
       )}
     </motion.g>
   );
 };
-
-// Backward-compat alias used by existing Map.tsx imports
-export const AICursorSVG = AvatarSVG;
 
 // ─── Narration bubble ────────────────────────────────────────────────────────
 interface NarrationBubbleProps {
@@ -213,10 +224,13 @@ interface NarrationBubbleProps {
   screenY: number;
   screenW: number;
   screenH: number;
+  /** Space at the bottom that something else covers */
+  insetBottom: number;
   stopIndex: number;
   totalStops: number;
   destinationName: string;
   onSkip: () => void;
+  onStop: () => void;
 }
 
 export const NarrationBubble: React.FC<NarrationBubbleProps> = ({
@@ -226,15 +240,17 @@ export const NarrationBubble: React.FC<NarrationBubbleProps> = ({
   screenY,
   screenW,
   screenH,
+  insetBottom,
   stopIndex,
   totalStops,
   destinationName,
   onSkip,
+  onStop,
 }) => {
   const displayed = useTypewriter(isVisible ? narration : '', 20);
 
-  const BUBBLE_W = 336;
-  const BUBBLE_H = 170;
+  const BUBBLE_W = Math.min(336, screenW - 24);
+  const BUBBLE_H = 200;
   const OFFSET_Y = 48;
 
   const placeAbove = screenY > screenH * 0.55;
@@ -242,7 +258,7 @@ export const NarrationBubble: React.FC<NarrationBubbleProps> = ({
   const rawTop = placeAbove ? screenY - BUBBLE_H - OFFSET_Y : screenY + OFFSET_Y;
 
   const left = Math.max(12, Math.min(rawLeft, screenW - BUBBLE_W - 12));
-  const top = Math.max(12, Math.min(rawTop, screenH - BUBBLE_H - 12));
+  const top = Math.max(12, Math.min(rawTop, screenH - BUBBLE_H - 12 - insetBottom));
 
   const tailAbove = !placeAbove;
 
@@ -274,7 +290,7 @@ export const NarrationBubble: React.FC<NarrationBubbleProps> = ({
                 <div className="w-4 h-4 rounded-full bg-emerald/15 border border-emerald/30 flex items-center justify-center">
                   <div className="w-1.5 h-1.5 rounded-full bg-emerald" />
                 </div>
-                <span className="font-mono text-[8px] uppercase tracking-[0.2em] text-ink/50">
+                <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink/70">
                   Atlas · Touring
                 </span>
               </div>
@@ -295,10 +311,19 @@ export const NarrationBubble: React.FC<NarrationBubbleProps> = ({
                 </div>
                 <button
                   onClick={onSkip}
-                  className="flex items-center gap-1 text-ink/35 hover:text-ink/70 transition-colors"
+                  aria-label="Next stop"
+                  className="flex items-center gap-1 p-1 text-ink/70 hover:text-ink/70 transition-colors"
                   title="Skip to next"
                 >
-                  <SkipForward size={12} />
+                  <SkipForward size={16} />
+                </button>
+                <button
+                  onClick={onStop}
+                  aria-label="Stop tour"
+                  title="Stop tour"
+                  className="text-ink/70 hover:text-ink transition-colors p-1"
+                >
+                  <X size={16} />
                 </button>
               </div>
             </div>
@@ -321,11 +346,11 @@ export const NarrationBubble: React.FC<NarrationBubbleProps> = ({
               </p>
             </div>
             <div className="px-4 pb-3 pt-1 flex items-center justify-between">
-              <span className="font-mono text-[8px] uppercase tracking-widest text-ink/25">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-ink/70">
                 {stopIndex + 1} of {totalStops}
               </span>
-              <span className="font-mono text-[8px] text-ink/25">
-                skip to advance →
+              <span className="font-mono text-[10px] text-ink/70">
+                {stopIndex + 1 < totalStops ? 'skip for the next stop' : 'last stop'}
               </span>
             </div>
           </div>
